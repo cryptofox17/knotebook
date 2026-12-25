@@ -1,8 +1,9 @@
 import { expect, test } from 'vitest';
 import * as ops from '../src/shared/doc';
-import type { BoardDoc } from '../src/shared/model';
+import type { BoardDoc, BoardNode } from '../src/shared/model';
 import { fromLines, linesOf, remark } from '../src/shared/format';
 import { TEMPLATES } from '../src/shared/templates';
+import { freshDoc } from '../src/shared/share';
 import { distance, overlaps, penBounds, smoothLine } from '../src/shared/geometry';
 
 const map = () => {
@@ -261,9 +262,106 @@ test('every template is tidy: nothing overlaps, everything stays in its section'
       const s = doc.nodes[p.group ?? ''];
       if (s) expect(p.x >= s.x && p.y >= s.y && p.x + p.w <= s.x + s.w && p.y + p.h <= s.y + s.h, `${name}: ${p.text}`).toBe(true);
     }
+    const within = (n: BoardNode, s: BoardNode): boolean => !!n.group && (n.group === s.id || within(doc.nodes[n.group], s));
     const sections = Object.values(doc.nodes).filter((n) => n.kind === 'section');
-    for (const p of sections) for (const q of [...sections, ...solid.filter((n) => n.group !== p.id)]) if (p !== q) expect(overlaps(p, q), `${name}: ${p.text} / ${q.text || q.tip}`).toBe(false);
+    for (const p of sections) for (const q of [...sections, ...solid]) if (p !== q && !within(q, p) && !within(p, q)) expect(overlaps(p, q), `${name}: ${p.text} / ${q.text || q.tip}`).toBe(false);
   }
+});
+
+const filled = (flow?: 'row' | 'column') => {
+  let doc = ops.emptyDoc('t');
+  const ids = [[500, 260], [30, 40], [260, 60], [40, 250]].map(([x, y], i) => { const m = ops.addNode(doc, 'note', x, y, { text: 'dabc'[i] }); doc = m.doc; return m.id; });
+  const g = ops.group(doc, ids);
+  return { doc: flow ? ops.setFlow(g.doc, g.id, flow) : g.doc, id: g.id };
+};
+const order = (doc: ReturnType<typeof filled>['doc'], id: string, by: 'x' | 'y') => Object.values(doc.nodes).filter((n) => n.group === id).sort((p, q) => p[by] - q[by]).map((n) => n.text).join('');
+
+test('any section can line up what is in it, in the order it was read, and let it go again', () => {
+  const { doc, id } = filled();
+  const row = ops.setFlow(doc, id, 'row');
+  expect(order(row, id, 'x')).toBe('abcd');
+  const inside = Object.values(row.nodes).filter((n) => n.group === id).sort((p, q) => p.x - q.x);
+  expect(new Set(inside.map((n) => n.y)).size).toBe(1);
+  inside.slice(1).forEach((n, i) => expect(n.x - inside[i].x - inside[i].w).toBe(16));
+  expect(row.nodes[id]).toMatchObject({ x: doc.nodes[id].x, y: doc.nodes[id].y, w: 4 * 176 + 5 * 16, h: 176 + 32 });
+  const column = ops.setFlow(row, id, 'column');
+  expect(order(column, id, 'y')).toBe('abcd');
+  // Laid out again nothing moves, and without a line everything stays where it is.
+  expect(ops.relayout(column).nodes).toEqual(column.nodes);
+  const free = ops.setFlow(column, id, undefined);
+  for (const n of Object.values(column.nodes).filter((q) => q.group)) expect(free.nodes[n.id]).toMatchObject({ x: n.x, y: n.y });
+  expect(freshDoc(JSON.parse(JSON.stringify(row)), new Set())!.doc.nodes).toSatisfy((q: typeof row.nodes) => Object.values(q).some((n) => n.flow === 'row'));
+});
+
+test('in a line things change places, by mouse and by keyboard, and new ones come right after', () => {
+  const { doc, id } = filled('row');
+  const of = (d: typeof doc, t: string) => Object.values(d.nodes).find((n) => n.text === t)!;
+  expect(order(ops.drop(doc, [of(doc, 'a').id], 420, 30, null), id, 'x')).toBe('bcad');
+  expect(order(ops.swap(doc, of(doc, 'b').id, 20, 0)!, id, 'x')).toBe('acbd');
+  expect(order(ops.swap(doc, of(doc, 'a').id, -20, 0)!, id, 'x')).toBe('abcd');
+  expect(ops.swap(doc, of(doc, 'a').id, 0, 20)).toBeNull();
+  const next = ops.addBeside(doc, of(doc, 'b').id);
+  expect(order(ops.update(next.doc, next.id, { text: 'N' }), id, 'x')).toBe('abNcd');
+  const before = ops.addToward(doc, of(doc, 'b').id, -1, 0);
+  expect(order(ops.update(before.doc, before.id, { text: 'N' }), id, 'x')).toBe('aNbcd');
+  // Taken out it keeps its size, and the gap closes.
+  const out = ops.drop(doc, [of(doc, 'b').id], 0, 900, null);
+  expect(of(out, 'b')).toMatchObject({ group: undefined, w: 176, h: 176 });
+  expect(order(out, id, 'x')).toBe('acd');
+});
+
+test('the tier list is made of ordinary sections', () => {
+  const { doc } = TEMPLATES.find((t) => t.name === 'Tier list')!.make();
+  const all = (d = doc) => Object.values(d.nodes);
+  const rows = all().filter((n) => n.flow === 'row').sort((a, b) => a.y - b.y);
+  const [s, a, b] = rows;
+  const tray = rows.at(-1)!;
+  const inside = (d: typeof doc, id: string) => all(d).filter((n) => n.group === id).sort((p, q) => p.x - q.x);
+  expect(all().filter((n) => n.kind === 'rect').map((n) => n.text).join('')).toBe('SABCDEF');
+  const [one, two] = inside(doc, tray.id);
+  let d = ops.drop(doc, [one.id], s.x + 700 - one.x, s.y + 5 - one.y, null);
+  expect(d.nodes[one.id]).toMatchObject({ group: s.id, x: s.x + 160, y: s.y + 16 });
+  expect(d.nodes[two.id].x).toBe(one.x);
+  // Between two rows means the closest one.
+  d = ops.drop(d, [two.id], s.x + 900 - two.x, a.y - 4 - 64 - two.y, null);
+  expect(d.nodes[two.id].group).toBe(a.id);
+  d = ops.drop(d, [one.id], 0, a.y - d.nodes[one.id].y, null);
+  expect(d.nodes[one.id].group).toBe(a.id);
+  const made = ops.addNodeAt(d, 'note', a.x + 900, a.y + 70);
+  expect(made.doc.nodes[made.id]).toMatchObject({ group: a.id, w: 128, h: 128 });
+  // Something large makes its row higher, the ones under it make room, and it keeps its size when it leaves.
+  const big = ops.addNodeAt(made.doc, 'note', s.x + 600, s.y + 70, { bw: 400, bh: 400 });
+  expect(big.doc.nodes[big.id]).toMatchObject({ group: s.id, w: 400, h: 400 });
+  expect(big.doc.nodes[a.id].y - a.y).toBe(400 - 128);
+  const down = ops.drop(big.doc, [big.id], 0, b.y + 272 + 80 - s.y - 216, null);
+  expect(down.nodes[big.id]).toMatchObject({ group: b.id, w: 400, h: 400 });
+  expect(down.nodes[a.id].y).toBe(a.y);
+  // A row moves with its letter and everything in it, and never swallows another.
+  const turned = ops.drop(big.doc, [s.id], 0, 400, null);
+  const letters = all(turned).filter((n) => n.kind === 'rect').sort((p, q) => p.y - q.y).map((n) => n.text).join('');
+  expect(letters).toBe('ASBCDEF');
+  expect(turned.nodes[big.id].group).toBe(s.id);
+  for (const r of rows.slice(0, -1)) expect(turned.nodes[r.id].group).toBe(s.group);
+});
+
+test('taking sections away leaves no loose ends', () => {
+  const { doc, id } = filled();
+  const outer = ops.group(doc, [id]);
+  const note = ops.addNode(outer.doc, 'note', 2000, 0);
+  const joined = ops.connect(ops.connect(note.doc, id, note.id).doc, outer.id, note.id).doc;
+  const both = ops.ungroup(joined, [id, outer.id]);
+  expect(both.edges).toEqual({});
+  for (const n of Object.values(both.nodes)) expect(n.group).toBeUndefined();
+  // Only the inner one: what was in it is now in the outer one.
+  const inner = ops.ungroup(joined, [id]);
+  expect(Object.values(inner.nodes).filter((n) => n.group === outer.id)).toHaveLength(4);
+  expect(Object.keys(inner.edges)).toHaveLength(1);
+});
+
+test('tier lists from before get ordinary rows', () => {
+  const old = { ...ops.emptyDoc('t'), nodes: { r: { id: 'r', kind: 'section', x: 0, y: 0, w: 900, h: 156, bx: 0, by: 0, bw: 900, bh: 156, text: '', row: true } } } as unknown as Parameters<typeof ops.migrate>[0];
+  expect(ops.migrate(old).nodes.r).toMatchObject({ flow: 'row', bare: true });
+  expect('row' in ops.migrate(old).nodes.r).toBe(false);
 });
 
 test('nearby pencil lines join one sketch and keep their place', () => {

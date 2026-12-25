@@ -1,11 +1,11 @@
-import { type CSSProperties, type PointerEvent as Press, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type PointerEvent as Press, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Dock, Kind } from '../shared/model';
 import * as act from './actions';
 import { calm, toWorld } from './camera';
 import * as host from './host';
 import { chooseImages } from './images';
 import { I, ICONS, KEYS, NAMES } from './items';
-import { MORE_ART, TOOL_ART } from './objects';
+import { MORE_ART, Stencil, TOOL_ART } from './objects';
 import { usePencil } from './keys';
 import { get, select, set, showStrip, type Tool, useBoard } from './store';
 
@@ -49,7 +49,7 @@ function take(t: Tool, bar: Element) {
 const SHAPES: Kind[] = ['rect', 'ellipse', 'diamond'];
 const MORE: Tool[] = ['color', 'sticker', 'image', 'timer', 'dice'];
 
-function ToolButton({ tool: t, label, onTake }: { tool: Tool; label?: boolean; onTake?: () => void }) {
+function ToolButton({ tool: t, art = TOOL_ART[t] ?? ICONS[t], label, onTake }: { tool: Tool; art?: ReactNode; label?: boolean; onTake?: () => void }) {
   const on = useBoard((s) => s.tool === t);
   return (
     <button
@@ -63,7 +63,7 @@ function ToolButton({ tool: t, label, onTake }: { tool: Tool; label?: boolean; o
       onPointerLeave={() => { if (t === 'note') showStrip(false); }}
       onDoubleClick={() => { if (t !== 'select' && t !== 'sketch' && t !== 'image' && !act.MAKE[t]) act.startStamp(t as Kind); }}
     >
-      {TOOL_ART[t] ?? ICONS[t]}
+      {art}
       {label && <><span>{NAMES[t]}</span><kbd>{KEYS[t]}</kbd></>}
     </button>
   );
@@ -151,7 +151,7 @@ export function Toolbar() {
         <span className="dock-grip" title="Drag to any edge or corner"><i /><i /><i /><i /><i /><i /></span>
         {(['select', 'note', 'card', 'topic'] as Tool[]).map((t) => <ToolButton key={t} tool={t} />)}
         <span className="dock-slot">
-          <ToolButton tool={shape} onTake={() => setOpen('shapes')} />
+          <ToolButton tool={shape} art={<Stencil shape={shape} />} onTake={() => setOpen('shapes')} />
           {open === 'shapes' && <div className="flyout row" role="group" aria-label="Shapes">{SHAPES.map((s) => <ToolButton key={s} tool={s} onTake={() => { setShape(s); setOpen(null); }} />)}</div>}
         </span>
         {(['text', 'section', 'sketch'] as Tool[]).map((t) => <ToolButton key={t} tool={t} />)}

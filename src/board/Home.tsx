@@ -2,7 +2,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'rea
 import { emptyDoc, type Starter, thumbHeight, toScene } from '../shared/doc';
 import { curvePath, penPath, unionRect } from '../shared/geometry';
 import type { BoardDoc, BoardInfo, Mat, Mini } from '../shared/model';
-import { type MatColor, matFill, matIsDark, MATS, matOf, patternOf } from '../shared/style';
+import { linesLook, type MatColor, matFill, matIsDark, MATS, matOf, patternOf } from '../shared/style';
 import { type Template, TEMPLATE_GROUPS } from '../shared/templates';
 import * as act from './actions';
 import { boardsOf, titleOf } from './Boards';
@@ -55,7 +55,7 @@ const Drawing = memo(function Drawing({ doc, pictures }: { doc: BoardDoc; pictur
   const h = w / 1.6;
   return (
     <svg viewBox={`${box.x + box.w / 2 - w / 2} ${box.y + box.h / 2 - h / 2} ${w} ${h}`} aria-hidden="true">
-      {scene.nodes.filter((n) => n.section).map((n) => <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} rx="16" fill={n.fill!} />)}
+      {scene.nodes.filter((n) => n.section).map((n) => <rect key={n.id} x={n.x} y={n.y} width={n.w} height={n.h} rx={n.radius} fill={n.fill!} />)}
       {scene.links.map((l) => <path key={l.id} d={curvePath(l.p)} fill="none" stroke={l.color} strokeWidth="5" />)}
       {scene.nodes.filter((n) => !n.section && n.fill).map((n) =>
         n.shape === 'ellipse' ? <ellipse key={n.id} cx={n.x + n.w / 2} cy={n.y + n.h / 2} rx={n.w / 2} ry={n.h / 2} fill={n.fill!} stroke={n.stroke ?? 'none'} strokeWidth="4" />
@@ -352,7 +352,7 @@ export function Start() {
   const settled = useSettled(closed);
   useLayoutEffect(() => lieOn(mat), [mat]);
   return (
-    <div className="start" data-paper={patternOf({}, prefs, mat)}>
+    <div className="start" data-paper={patternOf({}, prefs, mat)} {...linesLook(prefs.lines)}>
       {settled && <><DeskMats now={mat} theme={theme} />
       <Notebook
         closed={closed}

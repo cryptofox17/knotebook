@@ -1,6 +1,6 @@
 import { unionRect } from '../shared/geometry';
 import type { Rect } from '../shared/model';
-import { type MatColor, matFill, matIsDark } from '../shared/style';
+import { type MatColor, matFill, matIsDark, toolTones } from '../shared/style';
 import { type Camera, get, set, visibleIds } from './store';
 
 /** Everything around a board takes the colour it lies on, and what is written straight on it stays readable. */
@@ -8,7 +8,10 @@ export function lieOn(mat: MatColor | null) {
   const el = document.documentElement;
   if (mat) { el.dataset.mat = matIsDark(mat) ? 'dark' : 'light'; el.style.setProperty('--mat', matFill(mat)); }
   else { delete el.dataset.mat; el.style.removeProperty('--mat'); }
-  return () => { delete el.dataset.mat; el.style.removeProperty('--mat'); };
+  // Without a colour it is paper, and that is only ever dark.
+  const tones = Object.entries(toolTones(mat ? matFill(mat) : '#1c1a33'));
+  for (const [name, hex] of tones) el.style.setProperty(name, hex);
+  return () => { delete el.dataset.mat; el.style.removeProperty('--mat'); for (const [name] of tones) el.style.removeProperty(name); };
 }
 
 export const MIN_ZOOM = 0.03;

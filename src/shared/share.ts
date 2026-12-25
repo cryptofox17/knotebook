@@ -2,7 +2,7 @@ import { emptyDoc, migrate, uid } from './doc';
 import { youtube } from './links';
 import { type Align, type BoardDoc, type BoardEdge, type BoardNode, type ColorKey, isMark, type Kind, type Mark, type Mat, type Paper, type PenStroke } from './model';
 import { STICKER_NAMES, type StickerName } from './stickers';
-import { COLORS, FONTS, MATS } from './style';
+import { COLORS, FONTS, MATS, MOST_LINES } from './style';
 
 /**
  * Templates as files, to send to someone else. A file can come from anywhere, so nothing in it is believed: a board is
@@ -91,7 +91,7 @@ export function freshDoc(raw: unknown, pictures: ReadonlySet<string>): { doc: Bo
       aligns: Array.isArray(n.aligns) && n.aligns.length && n.aligns.every((a) => ALIGNS.includes(a as Align)) ? (n.aligns as Align[]) : undefined,
       color: one(n.color, COLORS as ColorKey[]), tint: hex(n.tint), line: yes(n.line), mins: num(n.mins, 1, 999), size: num(n.size, 8, 120), tip: str(n.tip, 2000),
       parent: ids.get(n.parent as string), off: pair(n.off), order: num(n.order), side: one(n.side, [1, -1] as const), collapsed: yes(n.collapsed),
-      bw: num(n.bw, 1, 20000), bh: num(n.bh, 1, 20000), bx: num(n.bx), by: num(n.by),
+      bw: num(n.bw, 1, 20000), bh: num(n.bh, 1, 20000), bx: num(n.bx), by: num(n.by), ...(kind === 'section' && { flow: one(n.flow, ['row', 'column'] as const), bare: yes(n.bare) }),
       hex: hex(n.hex), src: picture && src.get(picture), sticker: kind === 'sticker' ? one(n.sticker, STICKER_NAMES) ?? ('star' as StickerName) : undefined,
       on: kind === 'sticker' ? ids.get(n.on as string) : undefined, at: pair(n.at), group: ids.get(n.group as string),
     }));
@@ -110,7 +110,7 @@ export function freshDoc(raw: unknown, pictures: ReadonlySet<string>): { doc: Bo
   const doc = only<BoardDoc>({
     ...emptyDoc((str(raw.name, 200) ?? '').trim() || 'Board'),
     v: raw.v as BoardDoc['v'],
-    font: one(raw.font, FONTS.map((f) => f.name)), hand: yes(raw.hand), paper: one(raw.paper, PAPERS), align: one(raw.align, ALIGNS),
+    font: one(raw.font, FONTS.map((f) => f.name)), hand: yes(raw.hand), paper: one(raw.paper, PAPERS), lines: num(raw.lines, 0, MOST_LINES), align: one(raw.align, ALIGNS),
     mat: one(raw.mat, [...(Object.keys(MATS) as Mat[]), 'paper']) ?? (hex(raw.mat) as Mat | undefined),
     nodes: Object.fromEntries(nodes), edges: Object.fromEntries(edges.map((e) => [e.id, e])),
   });

@@ -1,6 +1,6 @@
 import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import type { ColorKey, Paper, Prefs } from '../shared/model';
-import { COLOR_NAMES, COLORS, DEFAULT_COLOR, DEFAULT_FONT, FONTS, matFill, matIsDark, matOf, NEW_FONT, PALETTE, patternOf } from '../shared/style';
+import { COLOR_NAMES, COLORS, DEFAULT_COLOR, DEFAULT_FONT, FONTS, gridOf, matFill, matIsDark, matOf, MOST_LINES, NEW_FONT, PALETTE, patternOf, USUAL_LINES } from '../shared/style';
 import * as act from './actions';
 import { fitBoard, zoomBy } from './camera';
 import * as host from './host';
@@ -120,8 +120,12 @@ function MatButton() {
   const prefs = useBoard((s) => s.prefs);
   const mat = useBoard((s) => matOf(s.doc, s.prefs, host.themeOf(s)));
   const pattern = useBoard((s) => patternOf(s.doc, s.prefs, mat));
+  const lines = useBoard((s) => gridOf(s.doc, s.prefs));
   const theme = useBoard(host.themeOf);
-  const usual = matOf({}, prefs, theme) === mat && patternOf({}, prefs, mat) === pattern;
+  // One pull on the slider is one step back.
+  const pulling = useRef(false);
+  const rest = () => { pulling.current = false; };
+  const usual = matOf({}, prefs, theme) === mat && patternOf({}, prefs, mat) === pattern && lines === prefs.lines;
   const on = mat ? { '--canvas': matFill(mat), '--grid': matIsDark(mat) ? '#ffffff80' : '#211e4080' } : { '--canvas': 'var(--panel)', '--grid': 'color-mix(in srgb, var(--panel-ink) 45%, transparent)' };
   return (
     <div ref={ref} className="holder">
@@ -135,7 +139,19 @@ function MatButton() {
               <button key={p} className={p === pattern ? 'on' : ''} aria-pressed={p === pattern} onClick={() => act.setPaper(p)}><i data-paper={p} />{label}</button>
             ))}
           </div>
-          {!usual && <button className="default" onClick={() => { host.setPrefs({ ...host.usualMat(mat ?? 'paper'), paper: pattern }); notify('New boards will look like this.'); }}>Use for new boards too</button>}
+          {pattern !== 'plain' && (
+            <label className="strength">
+              {pattern === 'dots' ? 'Dots' : 'Lines'}
+              <input
+                type="range" min="0" max={MOST_LINES} value={lines ?? USUAL_LINES} aria-label={pattern === 'dots' ? 'How visible the dots are' : 'How visible the lines are'}
+                aria-valuetext={`${(lines ?? USUAL_LINES) * 2} percent`} style={{ '--done': `${((lines ?? USUAL_LINES) / MOST_LINES) * 100}%` } as CSSProperties}
+                onChange={(e) => { act.setLines(Number(e.target.value), pulling.current); pulling.current = true; }}
+                onPointerUp={rest} onKeyUp={rest} onBlur={rest}
+                onKeyDown={(e) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); (e.shiftKey ? redo : undo)(); } }}
+              />
+            </label>
+          )}
+          {!usual && <button className="default" onClick={() => { host.setPrefs({ ...host.usualMat(mat ?? 'paper'), paper: pattern, lines }); notify('New boards will look like this.'); }}>Use for new boards too</button>}
         </div>
       )}
     </div>

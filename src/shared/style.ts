@@ -1,4 +1,4 @@
-import { inkOn } from './color';
+import { apart, contrast, inkOn } from './color';
 import type { Align, ColorKey, Kind, Mat, Paper } from './model';
 
 /** The names are from the first version and stay, because boards remember them: teal is a sky blue now, and green a periwinkle.
@@ -56,6 +56,12 @@ export function matOf(doc: Lies, prefs: Lies, theme: 'light' | 'dark'): MatColor
 }
 export const USUAL_MAT = { light: 'lilac', dark: 'night' } as const;
 /** What is printed on it. */
+/** Lines go from not there at all to this. */
+export const MOST_LINES = 50;
+export const USUAL_LINES = 14;
+export const gridOf = (doc: { lines?: number }, prefs: { lines?: number }): number | undefined => doc.lines ?? prefs.lines;
+/** Goes on whatever has the pattern printed on it. */
+export const linesLook = (lines: number | undefined) => (lines === undefined ? {} : { 'data-lines': '', style: { '--lines': lines } as Record<string, number> });
 export const patternOf = (doc: Lies, prefs: Lies, mat: MatColor | null): Paper => (doc.paper ?? prefs.paper ?? (mat ? 'mat' : 'grid')) as Paper;
 
 /** All of these exist in Penpot, so the page shows the same letters as the board. */
@@ -165,4 +171,29 @@ export function look(kind: Kind, preset: ColorKey, depth: number, own?: Tones): 
     case 'sketch':
       return { ...base, shape: 'sketch', radius: 0, fill: null, size: 16, padX: 0, padY: 0 };
   }
+}
+
+/** What the tools can be made of, dearest first, and how far that has to be from the background to be seen well. */
+const STUFF: Record<string, [number, ...string[]]> = {
+  yellow: [0.08, '#FFDB4F', '#FFF3AE'], // how people know a sticky note, so it is always some yellow
+  amber: [0.14, '#FFDB4F', '#F0A91B'],
+  pink: [0.17, '#F58CC8', '#D8449A'],
+  sky: [0.2, '#74AEFF', '#2F6BEA'],
+  paper: [0.075, '#F6F0E2', '#DCE8FF'],
+  slip: [0, '#FFFDF6'],
+  tape: [0.24, '#D8345F', '#2B57D0', '#F6F0E2'],
+  plastic: [0.25, '#3F7BF2', '#8CC2FF', '#F07FC4'],
+  tray: [0.22, '#A98BF0', '#6C4AD6', '#F59AD0'],
+  wood: [0.2, '#F6A21E', '#3F7BF2'],
+  spot: [0.24, '#F07FC4', '#8C6BEA', '#FFD84D'],
+};
+/** The colours of the tools on this background: the usual one where it can be seen, or else the next that can. */
+export function toolTones(back: string): Record<string, string> {
+  const dark = inkOn(back) === '#FFFFFF';
+  const out: Record<string, string> = { '--t-ink': dark ? '#F6F0E2' : '#2A2442', '--t-arrow': dark ? '#FFFFFF' : '#2A2442' };
+  for (const [name, [need, ...from]] of Object.entries(STUFF)) out[`--t-${name}`] = from.find((c) => apart(c, back) >= need) ?? from.reduce((a, b) => (apart(b, back) > apart(a, back) ? b : a));
+  // Pale paper on a pale background gets an outline.
+  for (const name of ['yellow', 'paper', 'slip']) out[`--t-${name}-edge`] = apart(out[`--t-${name}`], back) < 0.2 ? '#1B143059' : 'transparent';
+  out['--t-plastic-on'] = contrast(out['--t-plastic'], '#FFFFFF') > 2.6 ? '#FFFFFF' : '#2A2442';
+  return out;
 }

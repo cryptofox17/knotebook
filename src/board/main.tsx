@@ -7,6 +7,7 @@ import { Compact, FocusCorner, Help, Hint, Notices, PencilBar, StampBar, TopBar,
 import { Toolbar } from './Dock';
 import { Paints } from './objects';
 import { GalleryPanel, Start } from './Home';
+import { bakeGrain } from './grain';
 import { followBoard } from './sound';
 import { remember, start, themeOf } from './host';
 import { listen } from './keys';
@@ -57,6 +58,7 @@ function App() {
 
 // Text is measured to size every note, so the font has to be there first.
 void loadOwn();
+void bakeGrain();
 void loadFonts().then(() => {
   createRoot(document.getElementById('root')!).render(<><Paints /><App /></>);
   listen();

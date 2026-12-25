@@ -232,11 +232,24 @@ function PillBody() {
       {list.every(takesColour) && <button onClick={() => setOpen(open === 'color' ? null : 'color')} title="Colour" aria-expanded={open === 'color'}><i className="ink" style={{ background: tonesOf(doc, list[0].id).fill }} /></button>}
       {!section && <button onClick={() => setOpen(open === 'type' ? null : 'type')} title="Turn into" aria-expanded={open === 'type'}>{ICONS[list[0].kind]}<Caret /></button>}
       {list.some((n) => canSize(n) && n.kind !== 'web' && n.kind !== 'color') && <button onClick={() => setOpen(open === 'text' ? null : 'text')} title="Text" aria-expanded={open === 'text'}><b className="fmt">B</b><Caret /></button>}
+      {list.every((n) => n.kind === 'section') && <FlowChoice now={list.every((n) => n.flow === list[0].flow) ? (list[0].flow ?? 'free') : null} />}
       {!one && <button onClick={act.group} title={`Put in a section (${MOD}G)`}>{ICONS.section}</button>}
       <button onClick={openMenu} title="More (/)"><I><path d="M5 10h.01M10 10h.01M15 10h.01" strokeWidth="2.500" /></I></button>
     </div>
   );
 }
+/** How a section treats what is put in it. */
+const FLOWS: { to: 'free' | 'row' | 'column'; label: string; icon: ReactNode }[] = [
+  { to: 'free', label: 'Place freely', icon: <I><rect x="3" y="3.500" width="6" height="6" rx="1.200" /><rect x="11.500" y="6" width="5.500" height="5.500" rx="1.200" /><rect x="5" y="12" width="5" height="5" rx="1.200" /></I> },
+  { to: 'row', label: 'Line up in a row', icon: <I><rect x="2" y="7" width="4.500" height="6" rx="1.200" /><rect x="7.800" y="7" width="4.500" height="6" rx="1.200" /><rect x="13.600" y="7" width="4.500" height="6" rx="1.200" /></I> },
+  { to: 'column', label: 'Line up in a column', icon: <I><rect x="6" y="2" width="8" height="4.300" rx="1.200" /><rect x="6" y="7.800" width="8" height="4.300" rx="1.200" /><rect x="6" y="13.600" width="8" height="4.300" rx="1.200" /></I> },
+];
+const FlowChoice = ({ now }: { now: 'free' | 'row' | 'column' | null }) => (
+  <div className="row" role="group" aria-label="How things lie in it">
+    {FLOWS.map((f) => <button key={f.to} className={now === f.to ? 'on' : ''} aria-pressed={now === f.to} title={f.label} aria-label={f.label} onClick={() => act.flow(f.to === 'free' ? undefined : f.to)}>{f.icon}</button>)}
+  </div>
+);
+
 /** Where the colours can go in Penpot. Both keep their names, and sending again updates them. */
 const PenpotButton = ({ open, onOpen }: { open: boolean; onOpen: () => void }) => (
   <button className="wide" onClick={onOpen} aria-expanded={open} title="Use these colours in Penpot">Add to Penpot<Caret /></button>
@@ -337,7 +350,7 @@ function itemsFor(menu: Menu): Item[] {
     ] : []),
     ...(one?.kind === 'web' ? [{ label: video ? 'Open on YouTube' : 'Open link', keys: video ? undefined : 'Space', run: () => openLink(one.id) }] : []),
     // Sites that do not give their name get one from the address, which may need a hand. Videos always have theirs.
-    ...(one && !isSilent(one.kind) && !video ? [{ label: one.kind === 'section' || one.kind === 'web' ? 'Rename' : 'Edit text', keys: 'Enter', run: () => act.edit(one.id) }] : []),
+    ...(one && !isSilent(one.kind) && !video ? [{ label: one.bare ? 'Show name' : one.kind === 'section' || one.kind === 'web' ? 'Rename' : 'Edit text', keys: one.bare ? undefined : 'Enter', run: () => (one.bare ? act.nameless(false) : act.edit(one.id)) }] : []),
     ...(one && isWidget(one.kind) ? [{ label: one.kind === 'timer' ? 'Start or pause' : 'Roll', keys: 'Space', run: () => useWidget(one.id) }] : []),
     ...(one?.kind === 'image' ? [{ label: 'Get its colours', icon: ICONS.color, run: () => void coloursOf(one.id) }] : []),
     ...(one?.kind === 'color' ? [{ label: 'Make shades', icon: ICONS.color, run: () => act.shadesOf(one.id) }] : []),
@@ -356,6 +369,10 @@ function itemsFor(menu: Menu): Item[] {
     ...(one && isMoved(doc, one.id) ? [{ label: 'Tidy up this mind map', run: act.tidy }] : []),
     ...(loose.length > 1 && loose.length === list.length ? [{ label: 'Make a mind map of these', run: act.gather }] : []),
     { label: 'Put in a section', keys: `${MOD}G`, gap: true, run: act.group },
+    ...(sections.length && sections.length === list.length ? [
+      ...FLOWS.filter((q) => sections.some((n) => (n.flow ?? 'free') !== q.to)).map((q) => ({ label: q.label, icon: q.icon, run: () => act.flow(q.to === 'free' ? undefined : q.to) })),
+      ...(sections.some((n) => !n.bare) ? [{ label: 'Hide name', run: () => act.nameless(true) }] : []),
+    ] : []),
     ...(sections.length ? [{ label: 'Remove section, keep contents', keys: `⇧${MOD}G`, run: act.ungroup }] : []),
     ...(list.some((n) => canPrompt(n) && n.text.trim() && !n.tip) ? [{ label: 'Make this a placeholder', run: act.makePrompts }] : one && canPrompt(one) ? [{ label: one.tip ? 'Edit placeholder' : 'Write a placeholder', run: () => act.editPrompt(one.id) }] : []),
     { label: 'Save as template', run: () => void saveTemplate(selection) },

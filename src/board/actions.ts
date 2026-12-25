@@ -26,7 +26,8 @@ function begin(id: string, passing = false, follow = true) {
 }
 
 export function edit(id: string, extra: Partial<Editing> = {}) {
-  if (!get().doc.nodes[id] || isSilent(get().doc.nodes[id].kind)) return;
+  const n = get().doc.nodes[id];
+  if (!n || isSilent(n.kind) || ops.isNameless(n)) return;
   finish();
   select([id]);
   set({ editing: { id, ...extra }, pill: false, menu: null });
@@ -211,6 +212,14 @@ export function ungroup() {
   select(inside);
 }
 
+/** Lines up what is in the selected sections, or lets it lie freely. */
+export const flow = (to: 'row' | 'column' | undefined) => each((d, id) => ops.setFlow(d, id, to));
+export const nameless = (on: boolean) => {
+  each((d, id) => (d.nodes[id]?.kind === 'section' ? ops.update(d, id, { bare: on || undefined }) : d));
+  const [id] = get().selection;
+  if (!on && get().selection.size === 1) begin(id);
+};
+
 export function outdent(id = only()) {
   if (!id) return;
   commit(ops.outdent(get().doc, id));
@@ -240,6 +249,8 @@ export const setPaper = (paper: Paper) => {
   const { doc, prefs } = get();
   commit({ ...doc, paper, mat: matOf(doc, prefs, themeOf(get())) ?? 'paper' });
 };
+/** Its lines fainter or stronger. */
+export const setLines = (lines: number, live = false) => commit({ ...get().doc, lines }, live);
 /** Another colour under the same pattern. */
 export const setMat = (mat: Mat, live = false) => commit({ ...get().doc, mat }, live);
 export const setHand = (hand: boolean) => commit(ops.relayout({ ...get().doc, hand }));
@@ -312,7 +323,9 @@ export function duplicate() {
 
 export function nudge(dx: number, dy: number) {
   const { doc, selection } = get();
-  if (selection.size) commit(ops.drop(doc, [...selection], dx, dy, null));
+  if (!selection.size) return;
+  const [id] = selection;
+  commit((selection.size === 1 && ops.swap(doc, id, dx, dy)) || ops.drop(doc, [...selection], dx, dy, null));
 }
 
 /** Arrow keys: along the branches inside a mind map, otherwise to the nearest thing that way. */

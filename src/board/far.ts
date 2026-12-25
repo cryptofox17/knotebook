@@ -1,4 +1,4 @@
-import { colorOf, isWaiting, lookOf, promptOf, shownText, sketchSize, thumbHeight, tonesOf } from '../shared/doc';
+import { colorOf, isNameless, isWaiting, lookOf, promptOf, shownText, sketchSize, thumbHeight, tonesOf } from '../shared/doc';
 import { branchCurve, contains, curvePoint, linkCurve, overlaps, penPath } from '../shared/geometry';
 import { type BoardDoc, type BoardNode, isSilent, isWidget, type Rect } from '../shared/model';
 import { STICKERS, type StickerName } from '../shared/stickers';
@@ -315,7 +315,7 @@ export function under(s: Pick<Scene, 'doc' | 'sections' | 'others' | 'links'>, x
     for (let i = 0; i <= 40; i++) { const q = curvePoint(p, i / 40); if (Math.hypot(q.x - x, q.y - y) < 8 / z) return { edge: l.id }; }
   }
   // A section by its area, or by its name above it.
-  const section = s.sections.findLast((id) => { const r = rectOf(id); const name = (doc.nodes[id]?.size ?? 17) * Math.max(1, Math.min(2.6, 1 / z)) * 1.3 + 5; return !!r && contains({ x: r.x, y: r.y - name, w: r.w, h: r.h + name }, x, y); });
+  const section = s.sections.findLast((id) => { const r = rectOf(id); const name = doc.nodes[id] && isNameless(doc.nodes[id]) ? 0 : (doc.nodes[id]?.size ?? 17) * Math.max(1, Math.min(2.6, 1 / z)) * 1.3 + 5; return !!r && contains({ x: r.x, y: r.y - name, w: r.w, h: r.h + name }, x, y); });
   return section ? { node: section } : {};
 }
 

@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest';
-import { contrast, fitting, fittingSet, inkOn, nameOf, palette, parseColors, rewriteColor, shades, tokenNames, writtenColor } from '../src/shared/color';
+import { apart, contrast, fitting, fittingSet, inkOn, nameOf, palette, parseColors, rewriteColor, shades, tokenNames, writtenColor } from '../src/shared/color';
+import { MATS, toolTones } from '../src/shared/style';
 
 const hexes = (t: string) => parseColors(t)?.map((c) => c.hex) ?? null;
 
@@ -93,4 +94,14 @@ test('token names follow the rules of Penpot and stay the same when sent again',
   const there = first.map((t) => ({ name: t.name, value: t.hex.toLowerCase() }));
   expect(tokenNames(list, there).map((t) => t.name)).toEqual(first.map((t) => t.name));
   expect(tokenNames([{ name: 'Coral 500', hex: '#000000' }], [{ name: 'coral', value: '#fff' }])[0].name).toBe('coral-500');
+});
+
+test('the tools can be seen on every background, also on one of your own', () => {
+  for (const back of [...Object.values(MATS).map((m) => m.fill), '#8450F5', '#808080', '#F78FD2', '#00FF00', '#FFCC22', '#3F7BF2', '#D8345F', '#2B2850']) {
+    const tones = toolTones(back);
+    for (const t of ['tape', 'plastic', 'tray', 'wood', 'spot']) expect(apart(tones[`--t-${t}`], back), `${t} on ${back}`).toBeGreaterThan(0.18);
+    for (const t of ['pink', 'sky', 'amber']) expect(apart(tones[`--t-${t}`], back), `${t} on ${back}`).toBeGreaterThan(0.1);
+    for (const t of ['ink', 'arrow']) expect(contrast(tones[`--t-${t}`], back), `${t} on ${back}`).toBeGreaterThan(3);
+    for (const t of ['yellow', 'paper', 'slip']) expect(apart(tones[`--t-${t}`], back) > 0.2 || tones[`--t-${t}-edge`] !== 'transparent', `${t} on ${back}`).toBe(true);
+  }
 });

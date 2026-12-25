@@ -1,46 +1,110 @@
 import type { ReactNode } from 'react';
+import type { Kind } from '../shared/model';
+import { toolTones } from '../shared/style';
 import type { Tool } from './store';
 
-/** The tools as things lying on the edge of the mat. All in one light, from the top left, in purples and blues. */
-/** `box` is what is really drawn: x, y, width, height. Each is centred on that and fitted to the same room,
-    so they stand on one line and none looks bigger than the next. */
-const ROOM = { w: 36, h: 34 };
-function T({ box: [x, y, w, h], children }: { box: [number, number, number, number]; children: ReactNode }) {
-  const s = Math.max(w / ROOM.w, h / ROOM.h) * 48;
-  return <svg className="object" width="48" height="48" viewBox={`${x + w / 2 - s / 2} ${y + h / 2 - s / 2} ${s} ${s}`} aria-hidden="true">{children}</svg>;
-}
+/**
+ * The tools as things from a desk, seen from above: a pad of notes, an index card, a stencil, a pencil. Flat colour and
+ * one soft shadow, no shine. What each is made of follows the background, see `toolTones`.
+ */
+const t = (name: string) => `var(--t-${name})`;
+const dark = (name: string, much: number) => `color-mix(in srgb, #1b1430 ${much}%, ${t(name)})`;
+const pale = (name: string, much: number) => `color-mix(in srgb, #fff ${much}%, ${t(name)})`;
+const INK = '#2A2442';
+const STEEL = '#9FA4B4';
 
-/** Colours every drawing shares. Once on the page is enough. */
-export const Paints = () => (
-  <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
-    <defs>
-      {([
-        ['violet', '#9A6BFF', '#6A2BE2'], ['blue', '#6C9BFF', '#2F5CF0'], ['pink', '#FFC4EE', '#F08FD3'], ['lilac', '#E6DAFF', '#BFA6F7'], ['white', '#FFFFFF', '#E9E6F6'], ['yellow', '#FFEE8C', '#FFD84A'], ['night', '#4A4580', '#2A2652'], ['wood', '#FBE3C4', '#E9BE8C'],
-      ] as const).map(([id, a, b]) => <linearGradient key={id} id={`p-${id}`} x1="0" y1="0" x2="1" y2="1"><stop stopColor={a} /><stop offset="1" stopColor={b} /></linearGradient>)}
-    </defs>
-  </svg>
+/** Where the drawing is, as x, y, width and height. Every one is shown just as tall as the others, in the middle of its button. */
+type Area = [number, number, number, number];
+const TALL = 36;
+const T = ({ at: [x, y, w, h], children }: { at: Area; children: ReactNode }) => {
+  const side = (h * 48) / TALL;
+  return <svg className="object" width="48" height="48" viewBox={[x + (w - side) / 2, y + (h - side) / 2, side, side].map((v) => +v.toFixed(2)).join(' ')} aria-hidden="true">{children}</svg>;
+};
+const Turn = ({ by, x = 24, y = 24, children }: { by: number; x?: number; y?: number; children: ReactNode }) => <g transform={`rotate(${by} ${x} ${y})`}>{children}</g>;
+const Box = ({ x, y, w, h, r = 1.2, fill, edge }: { x: number; y: number; w: number; h: number; r?: number; fill: string; edge?: string }) => (
+  <rect x={x} y={y} width={w} height={h} rx={r} style={{ fill, stroke: edge && t(`${edge}-edge`) }} strokeWidth={edge && 0.8} />
 );
-const p = (name: string) => `url(#p-${name})`;
+const Dot = ({ x, y, r, fill }: { x: number; y: number; r: number; fill: string }) => <circle cx={x} cy={y} r={r} style={{ fill }} />;
+const Line = ({ d, color, width }: { d: string; color: string; width: number }) => <path d={d} fill="none" strokeWidth={width} strokeLinecap="round" style={{ stroke: color }} />;
+
+/** Menus have their own colour, and the tools on them go by that one. These are `--panel` in the style sheet, light and dark. */
+const PANELS = [[':root', '#FFFFFF'], [":root[data-theme='dark']", '#2B2850']];
+export const Paints = () => (
+  <style>{PANELS.map(([root, back]) => `${root} :is(.flyout, .help-tools, .panel){${Object.entries(toolTones(back)).map(([k, v]) => `${k}:${v}`).join(';')}}`).join('')}</style>
+);
+
+const PLATE = 'M7 5.500h34a3 3 0 013 3v31a3 3 0 01-3 3H7a3 3 0 01-3-3v-31a3 3 0 013-3z';
+const HOLES: Partial<Record<Kind, string>> = {
+  ellipse: 'M16.500 11a9 9 0 100 18a9 9 0 100-18z',
+  diamond: 'M34.500 10.500l6.300 6.300-6.300 6.300-6.300-6.300z',
+  rect: 'M29.700 28h9.600v9.600h-9.600z',
+};
+/** The shape you used last is the one that is filled in. */
+export const Stencil = ({ shape }: { shape: Kind }) => (
+  <T at={[4, 5.5, 40, 37]}>
+    <path fillRule="evenodd" d={PLATE + Object.values(HOLES).join('')} style={{ fill: t('plastic') }} />
+    <path d={HOLES[shape]} fill="#FFDB4F" />
+    <Line d="M7 6.200h34" width={1.2} color={pale('plastic', 45)} />
+    <path d="M9 36.500V42.500M13 39V42.500M17 39V42.500M21 36.500V42.500M25 39V42.500" fill="none" strokeWidth="1.200" style={{ stroke: t('plastic-on') }} />
+  </T>
+);
+
+/** One letter, and nothing around it: that is what the text tool puts down. */
+const LETTER = 'M19.530 42V6H28.360V42ZM9.050 13.310V6H38.950V13.310Z';
 
 export const TOOL_ART: Partial<Record<Tool, ReactNode>> = {
-  select: <T box={[9.5, 5.5, 31, 34.5]}><path d="M13 7.500l24.500 17-11 2.300-5.800 10.200z" fill={p('white')} stroke="#2A2652" strokeWidth="2.600" strokeLinejoin="round" /></T>,
-  // A pad: the top sheet is coming off.
-  note: <T box={[9, 7, 30, 35]}><path d="M9 13h30v27a2 2 0 01-2 2H11a2 2 0 01-2-2z" fill="#D9AC14" /><path d="M9 10h30v27H9z" fill="#F3C832" /><path d="M9 7h30v22.500L31 38H9z" fill={p('yellow')} /><path d="M39 29.500h-6a2 2 0 00-2 2V38z" fill="#D9AC14" /></T>,
-  // Two index cards.
-  card: <T box={[6, 5.4, 36.2, 34.6]}><rect x="9" y="7" width="32" height="24" rx="2.500" fill={p('lilac')} transform="rotate(6 25 19)" /><rect x="6" y="14" width="34" height="26" rx="2.500" fill={p('white')} /><path d="M11 21.500h15" stroke="#6A2BE2" strokeWidth="3" strokeLinecap="round" /><path d="M11 28h23M11 33.500h17" stroke="#A9BCF5" strokeWidth="2.400" strokeLinecap="round" /></T>,
-  topic: <T box={[4, 5.5, 40, 37]}><path d="M18 24C29 24 23 11.500 34 11.500M18 24h16M18 24c11 0 5 12.500 16 12.500" fill="none" stroke="#B7A9EE" strokeWidth="3" /><rect x="4" y="16" width="19" height="16" rx="6" fill={p('violet')} /><rect x="30" y="5.500" width="14" height="11" rx="4" fill={p('pink')} /><rect x="30" y="18.500" width="14" height="11" rx="4" fill={p('blue')} /><rect x="30" y="31.500" width="14" height="11" rx="4" fill={p('lilac')} /></T>,
-  rect: <T box={[5, 9, 38, 30]}><rect x="5" y="12" width="38" height="27" rx="5" fill="#2446C4" /><rect x="5" y="9" width="38" height="27" rx="5" fill={p('blue')} /><path d="M10 13.500h20" stroke="#fff" strokeOpacity=".45" strokeWidth="2.400" strokeLinecap="round" /></T>,
-  ellipse: <T box={[5, 9, 38, 31]}><ellipse cx="24" cy="26" rx="19" ry="14" fill="#4E1DB0" /><ellipse cx="24" cy="23" rx="19" ry="14" fill={p('violet')} /><path d="M12.500 18.500c2.500-3 6-4.600 10-4.900" stroke="#fff" strokeOpacity=".5" strokeWidth="2.400" strokeLinecap="round" fill="none" /></T>,
-  diamond: <T box={[4.5, 3.500, 39, 42]}><path d="M24 8l18 18-18 18L6 26z" fill="#C864AB" stroke="#C864AB" strokeWidth="3" strokeLinejoin="round" /><path d="M24 5l18 18-18 18L6 23z" fill={p('pink')} stroke="#F6A9DF" strokeWidth="3" strokeLinejoin="round" /><path d="M14 20l8.500-8.500" stroke="#fff" strokeOpacity=".7" strokeWidth="2.400" strokeLinecap="round" /></T>,
-  // A printing block.
-  text: <T box={[7, 6, 34, 36]}><path d="M8 10l5-4h28l-3 5z" fill="#8C7FE0" /><path d="M41 6v29l-4 6V11z" fill="#221E47" /><rect x="7" y="10" width="31" height="32" rx="3.500" fill={p('night')} /><path d="M14 21v-4h17v4M22.500 17v18M18 35h9" fill="none" stroke="#fff" strokeWidth="3.400" strokeLinecap="round" strokeLinejoin="round" /></T>,
-  // A tray with things in it.
-  section: <T box={[4, 10, 40, 32]}><rect x="4" y="13" width="40" height="29" rx="6" fill="#8F72DC" /><rect x="4" y="10" width="40" height="29" rx="6" fill={p('lilac')} /><rect x="8.500" y="14.500" width="31" height="20" rx="3.500" fill="#A98CF0" /><rect x="12" y="18" width="11" height="11" rx="1" fill={p('yellow')} /><rect x="25.500" y="20" width="11" height="11" rx="1" fill={p('pink')} /></T>,
-  sketch: <T box={[8, 3, 31.500, 37.500]}><g transform="rotate(38 24 24)"><path d="M17 5.500a3 3 0 013-3h8a3 3 0 013 3V9H17z" fill={p('pink')} /><path d="M17 8.500h14V13H17z" fill="#CFCBE6" /><path d="M17 10.800h14" stroke="#A6A0CB" strokeWidth="1.200" /><path d="M17 13h4.700v21H17z" fill="#8F5BFF" /><path d="M21.700 13h4.600v21h-4.600z" fill="#6A2BE2" /><path d="M26.300 13H31v21h-4.700z" fill="#4B1BA8" /><path d="M17 34h14l-7 12.500z" fill={p('wood')} /><path d="M21.700 42.400h4.600L24 46.500z" fill="#2A2652" /></g></T>,
-  color: <T box={[5.500, 5.500, 37, 37]}><g strokeWidth="0"><rect x="17" y="5" width="14" height="37" rx="3.500" fill={p('pink')} transform="rotate(26 24 38)" /><rect x="17" y="5" width="14" height="37" rx="3.500" fill={p('blue')} transform="rotate(2 24 38)" /><rect x="17" y="5" width="14" height="37" rx="3.500" fill={p('violet')} transform="rotate(-22 24 38)" /></g><circle cx="24" cy="37" r="2.600" fill="#fff" /></T>,
-  sticker: <T box={[3, 2.500, 42, 40.500]}><path d="M24 5.500l5.500 11.500 12.700 1.700-9.300 8.700 2.300 12.600L24 33.900 12.800 40l2.300-12.600-9.300-8.700L18.500 17z" fill="#fff" stroke="#fff" strokeWidth="6" strokeLinejoin="round" /><path d="M24 5.500l5.500 11.500 12.700 1.700-9.300 8.700 2.300 12.600L24 33.900 12.800 40l2.300-12.600-9.300-8.700L18.500 17z" fill={p('violet')} stroke="#7B41EC" strokeWidth="1.500" strokeLinejoin="round" /></T>,
-  image: <T box={[5.500, 6.500, 37, 36]}><rect x="6" y="7" width="36" height="35" rx="2.500" fill={p('white')} transform="rotate(-4 24 24)" /><g transform="rotate(-4 24 24)"><rect x="10" y="11" width="28" height="22" rx="1.500" fill={p('blue')} /><circle cx="17.500" cy="17.500" r="3.200" fill="#FFE27A" /><path d="M10 33v-4l8-7.500 6 6 5.500-5.500L38 30v3z" fill="#4B1BA8" /></g></T>,
-  timer: <T box={[6, 2.500, 36, 41.500]}><rect x="20" y="2.500" width="8" height="5.500" rx="2" fill="#4B1BA8" /><circle cx="24" cy="26" r="18" fill={p('violet')} /><circle cx="24" cy="26" r="13.500" fill={p('white')} /><path d="M24 26V12.500A13.500 13.500 0 0137.500 26z" fill={p('pink')} /><path d="M24 26v-8" stroke="#2A2652" strokeWidth="3" strokeLinecap="round" /><circle cx="24" cy="26" r="2.600" fill="#2A2652" /></T>,
-  dice: <T box={[7, 4.500, 34, 39]}><path d="M24 4.500l17 9v19.500l-17 10.500L7 33V13.500z" fill="#fff" /><path d="M24 4.500l17 9-17 9.500-17-9.500z" fill="#fff" /><path d="M41 13.500V33L24 43.500V23z" fill="#D3CCF2" /><path d="M7 13.500V33l17 10.500V23z" fill="#EDE9FB" /><g fill="#6A2BE2"><ellipse cx="24" cy="13.700" rx="3.400" ry="2.100" /><ellipse cx="12" cy="21.500" rx="1.900" ry="2.500" /><ellipse cx="19" cy="34.500" rx="1.900" ry="2.500" /><ellipse cx="29" cy="28" rx="1.900" ry="2.500" /><ellipse cx="32.500" cy="30.500" rx="0" ry="0" /><ellipse cx="36.500" cy="28.500" rx="1.900" ry="2.500" /></g></T>,
+  select: <T at={[9.8, 3.3, 28.3, 41.4]}><path d="M11 4.500V38.500L19.500 30.800L25.300 43.500L31.400 40.700L25.700 28.300L37 27.600Z" strokeWidth="2.400" strokeLinejoin="round" paintOrder="stroke" style={{ fill: t('arrow'), stroke: '#fff' }} /></T>,
+  note: <T at={[5.1, 4.6, 37.9, 39.7]}><Turn by={-3}><Box x={6} y={8.5} w={36} h={35} fill={dark('yellow', 34)} /><Box x={6} y={7.2} w={36} h={35} fill={dark('yellow', 17)} /><Box x={6} y={5.5} w={36} h={35} fill={t('yellow')} edge="yellow" /><path d="M7.200 5.500H40.800a1.200 1.200 0 011.200 1.200V13H6V6.700a1.200 1.200 0 011.200-1.200z" style={{ fill: `color-mix(in srgb, #E09A00 30%, ${t('yellow')})` }} /></Turn></T>,
+  card: <T at={[3.4, 5.8, 41.1, 36.3]}><Turn by={2}><Box x={4} y={6.5} w={40} h={35} fill={t('paper')} edge="paper" /><path d="M4 16.500H44" stroke="#E2507C" strokeWidth="1.700" /><path d="M4 23H44M4 29.200H44M4 35.400H44" stroke="#9DB8E4" strokeWidth="1.200" /><Line d="M9 11.700H25" color={INK} width={2.6} /></Turn></T>,
+  topic: (
+    <T at={[1.3, 3.8, 45.8, 40.5]}>
+      <Line d="M18 24C27 24 21 9.500 32 9.500M18 24H32M18 24C27 24 21 38.500 32 38.500" color={t('ink')} width={2.2} />
+      <Turn by={-2} x={11}><Box x={1.5} y={16} w={19.5} h={16} fill={t('paper')} edge="paper" /><Line d="M6 24H16.500" color={INK} width={2.4} /></Turn>
+      <Turn by={2} x={37} y={9}><Box x={28.5} y={4} w={17.5} h={11} fill={t('pink')} /></Turn>
+      <Turn by={-1} x={38}><Box x={29.5} y={18.5} w={17.5} h={11} fill={t('sky')} /></Turn>
+      <Turn by={-2} x={37} y={38}><Box x={28.5} y={33} w={17.5} h={11} fill={t('amber')} /></Turn>
+    </T>
+  ),
+  rect: <T at={[2.9, 6.3, 42.1, 35.4]}><Turn by={-2}><Box x={3.5} y={7} w={41} h={34} fill={t('sky')} /></Turn></T>,
+  ellipse: <T at={[3, 7, 42, 34]}><ellipse cx="24" cy="24" rx="21" ry="17" style={{ fill: t('pink') }} /></T>,
+  diamond: <T at={[2.8, 2.8, 42.4, 42.4]}><Turn by={2}><path d="M24 3.500L44.500 24L24 44.500L3.500 24Z" strokeWidth="1.500" strokeLinejoin="round" style={{ fill: t('amber'), stroke: t('amber') }} /></Turn></T>,
+  text: <T at={[9.1, 6, 29.8, 36]}><path d={LETTER} style={{ fill: t('ink') }} /></T>,
+  // A tray with a few papers in it.
+  section: (
+    <T at={[2.5, 5, 43, 37.9]}>
+      <Box x={2.5} y={5} w={43} h={38} r={3.5} fill={t('tray')} /><Box x={6.5} y={9} w={35} h={30} r={1.5} fill={dark('tray', 42)} />
+      <path d="M8 9H40a1.500 1.500 0 011.500 1.500V12H6.500V10.500A1.500 1.500 0 018 9z" style={{ fill: dark('tray', 58) }} />
+      <Turn by={-4} x={16} y={20}><Box x={10} y={14} w={13} h={13} r={0.8} fill="#FFDB4F" /></Turn><Turn by={4} x={31} y={18}><Box x={25} y={13.5} w={12.5} h={10} r={0.8} fill="#FFFDF6" /></Turn>
+      <Turn by={-2} x={31} y={31}><Box x={25.5} y={26.5} w={12} h={9} r={0.8} fill="#F58CC8" /></Turn><Turn by={3} x={16} y={33}><Box x={10.5} y={30} w={12} h={6} r={0.8} fill="#8CC2FF" /></Turn>
+    </T>
+  ),
+  sketch: (
+    <T at={[7.8, 2.6, 36.1, 39.3]}>
+      <Turn by={42}>
+        <Box x={19} y={-1.5} w={10} h={7.5} r={2.2} fill="#F2829F" />
+        <path d="M19 4.500h10v6H19z" fill="#D3D6DF" /><path d="M19 4.500h3.300v6H19z" fill="#EEF0F5" /><path d="M19 6.500H29M19 8.600H29" stroke="#8C91A1" strokeWidth=".8" />
+        <path d="M19 10.500h10V35H19z" style={{ fill: t('wood') }} /><path d="M19 10.500h3.300V35H19z" style={{ fill: pale('wood', 30) }} /><path d="M25.700 10.500H29V35h-3.300z" style={{ fill: dark('wood', 20) }} />
+        <path d="M19 35l1.650-1.700L22.300 35l1.700-1.700L25.700 35l1.650-1.700L29 35L24.900 47.200a1 1 0 01-1.800 0z" fill="#F3D7AD" /><path d="M22.200 44.500h3.600l-.9 2.700a1 1 0 01-1.800 0z" fill={INK} />
+      </Turn>
+    </T>
+  ),
+  // Paint chips on a rivet.
+  color: (
+    <T at={[2.8, 2.8, 43.3, 40.9]}>
+      {['#FFDB4F', '#F07FC4', '#3F7BF2'].map((c, i) => <Turn key={c} by={[26, 1, -24][i]} y={38}><Box x={16} y={3} w={16} h={38} fill="#FFFDF6" edge="slip" /><Box x={16} y={3} w={16} h={24} fill={c} /><path d="M19.500 32H26" stroke="#8B87A0" strokeWidth="1.500" /></Turn>)}
+      <Dot x={24} y={37.5} r={2} fill="#8C91A1" />
+    </T>
+  ),
+  // Cut out with a white edge.
+  sticker: <T at={[3, 2.5, 42, 40.4]}><path d="M24 7l5.100 10.300 11.400 1.700-8.300 8 2 11.400L24 33l-10.200 5.400 2-11.400-8.300-8 11.400-1.700z" fill="#fff" stroke="#fff" strokeWidth="9" strokeLinejoin="round" /><path d="M24 7l5.100 10.300 11.400 1.700-8.300 8 2 11.400L24 33l-10.200 5.400 2-11.400-8.300-8 11.400-1.700z" strokeWidth="1.500" strokeLinejoin="round" fill="#F2559F" stroke="#F2559F" /></T>,
+  image: <T at={[3.8, 2.8, 40.5, 42.4]}><Turn by={-4}><Box x={5} y={4} w={38} h={40} fill="#FFFDF6" edge="slip" /><path d="M8.500 7.500h31v26h-31z" fill="#8CC2FF" /><Dot x={31.5} y={14.5} r={3.6} fill="#FFDB4F" /><path d="M8.500 33.500V28L17 19.500L25 27.500L30 23L39.500 31V33.500z" fill="#3E56B8" /></Turn></T>,
+  timer: (
+    <T at={[5.5, 1, 37, 43.5]}>
+      <Box x={21} y={1} w={6} h={7} r={1} fill={STEEL} /><Turn by={40} y={26}><Box x={21.5} y={3} w={5} h={6} r={1} fill={STEEL} /></Turn>
+      <Dot x={24} y={26} r={18.5} fill={t('tape')} /><Dot x={24} y={26} r={14} fill="#FFFDF6" /><path d="M24 26V14.500A11.500 11.500 0 0135.500 26z" style={{ fill: pale('tape', 55) }} />
+      <path d="M36.500 26H34.500M24 38.500V36.500M11.500 26H13.500" stroke={INK} strokeWidth="2" /><Line d="M24 26V17.500" color={INK} width={2.6} /><Dot x={24} y={26} r={2.2} fill={INK} />
+    </T>
+  ),
+  dice: <T at={[5.1, 5.1, 37.8, 37.8]}><Turn by={-7}><Box x={6.5} y={6.5} w={35} h={35} r={5.5} fill={t('paper')} edge="paper" />{[[15, 15], [33, 15], [24, 24], [15, 33], [33, 33]].map(([x, y]) => <Dot key={`${x} ${y}`} x={x} y={y} r={3.3} fill={INK} />)}</Turn></T>,
 };
-export const MORE_ART = <T box={[7.500, 7, 33, 35.500]}><circle cx="24" cy="26" r="16.500" fill="#4E1DB0" /><circle cx="24" cy="23.500" r="16.500" fill={p('violet')} /><path d="M24 16v15M16.500 23.500h15" stroke="#fff" strokeWidth="3.600" strokeLinecap="round" /></T>;
+export const MORE_ART = <T at={[5, 5, 38, 38]}><Dot x={24} y={24} r={19} fill={t('spot')} /><circle cx="24" cy="24" r="16.300" fill="none" stroke="#fff" strokeOpacity=".55" strokeDasharray="2.200 2" /><Line d="M24 16V32M16 24H32" color={INK} width={3.4} /></T>;

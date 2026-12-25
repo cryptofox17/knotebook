@@ -15,26 +15,32 @@ const CHORDS = [
 ];
 let step = 0;
 
+/** Getting ready takes a moment, and that moment must not be the one in which the first note lands. */
+let raw: { room: Float32Array[]; noise: Float32Array } | null = null;
+const RATE = 48000;
+const material = () => (raw ??= {
+  // A little room around the notes, so they do not sound like a machine.
+  room: [0, 1].map(() => Float32Array.from({ length: RATE * 1.3 }, (_, i) => (Math.random() * 2 - 1) * (1 - i / (RATE * 1.3)) ** 3.2)),
+  noise: Float32Array.from({ length: RATE * 2 }, () => Math.random() * 2 - 1),
+});
+/** Once the first page is there and nobody is waiting for anything. It stays silent until something is added. */
+const warmUp = () => setTimeout(() => open(true), 1600);
+
 interface Desk { ctx: AudioContext; out: AudioNode; noise: AudioBuffer }
 let desk: Desk | null = null;
 
 const on = () => get().prefs.sound !== false;
 
-function open(): Desk | null {
+function open(early = false): Desk | null {
   if (!on()) return null;
   try {
     if (!desk) {
       const ctx = new AudioContext();
-      // A little room around the notes, so they do not sound like a machine.
-      const seconds = 1.3;
-      const room = ctx.createBuffer(2, ctx.sampleRate * seconds, ctx.sampleRate);
-      for (let c = 0; c < 2; c++) {
-        const data = room.getChannelData(c);
-        for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** 3.2;
-      }
-      const noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
-      const n = noise.getChannelData(0);
-      for (let i = 0; i < n.length; i++) n[i] = Math.random() * 2 - 1;
+      const { room: air, noise: hiss } = material();
+      const room = ctx.createBuffer(2, air[0].length, ctx.sampleRate);
+      air.forEach((data, c) => room.getChannelData(c).set(data));
+      const noise = ctx.createBuffer(1, hiss.length, ctx.sampleRate);
+      noise.getChannelData(0).set(hiss);
       const [out, wet, reverb, limit] = [ctx.createGain(), ctx.createGain(), ctx.createConvolver(), ctx.createDynamicsCompressor()];
       out.gain.value = 0.75;
       wet.gain.value = 0.1;
@@ -44,7 +50,7 @@ function open(): Desk | null {
       limit.connect(ctx.destination);
       desk = { ctx, out, noise };
     }
-    if (desk.ctx.state === 'suspended') void desk.ctx.resume();
+    if (!early && desk.ctx.state === 'suspended') void desk.ctx.resume();
     return desk;
   } catch {
     return null;
@@ -257,6 +263,7 @@ export function lift() {
 /** Listens to the board itself, so whatever way something is added, by mouse or by key, it sounds the same.
     Only adding makes a sound. Moving, connecting and changing things stay quiet. */
 export function followBoard() {
+  warmUp();
   useBoard.subscribe((s, was) => {
     // Undo brings things back, but that is not adding.
     if (s.doc.nodes === was.doc.nodes || s.boardId !== was.boardId || s.past.length < was.past.length) return;

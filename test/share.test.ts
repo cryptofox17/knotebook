@@ -66,3 +66,10 @@ test('file names', () => {
   expect(fileName('../..')).toMatch(/^[^/.]/);
   expect(fileName('  ')).toBe('Template.template.json');
 });
+
+test('how strong the lines are comes along, within reason', () => {
+  const board = ops.addNode(ops.emptyDoc('t'), 'note', 0, 0).doc;
+  expect(freshDoc({ ...board, lines: 30 }, new Set())!.doc.lines).toBe(30);
+  expect(freshDoc({ ...board, lines: 900 }, new Set())!.doc.lines).toBe(50);
+  expect(freshDoc({ ...board, lines: 'red' }, new Set())!.doc).not.toHaveProperty('lines');
+});

@@ -1,6 +1,6 @@
 import { addChild, addNode, addNodeAt, connect, emptyDoc, relayout, setLabel, type Starter } from './doc';
 import type { BoardNode, ColorKey, Kind } from './model';
-import { PALETTE, SECTION_HEAD } from './style';
+import { SECTION_HEAD } from './style';
 
 const PAD = 24;
 const NOTE = 176;
@@ -271,20 +271,23 @@ function paperOutline(): Starter {
   return b.done(focus);
 }
 
-/** Rows from best to worst, and a tray with what still has to find its place. Pictures and links can be dropped in as well. */
+/** Rows from best to worst, and under them what still has to find its place. All of it is sections that line things up. */
 function tierList(filled = false): Starter {
   const b = build('Tier list');
-  const [wide, tall, side] = [1140, 196, 118];
-  const tiers: [string, string, ColorKey, number][] = [['S', 'Outstanding', 'pink', 2], ['A', 'Great', 'coral', 4], ['B', 'Good', 'yellow', 3], ['C', 'Fine', 'teal', 3], ['D', 'Skip it', 'green', 1]];
-  tiers.forEach(([letter, name, color, count], i) => {
-    const y = i * (tall + 32);
-    const group = b.area(0, y, wide, tall, name, color);
-    b.add('rect', PAD, y + PAD + SECTION_HEAD, { text: letter, color, tint: PALETTE[color].note, line: false, bold: true, size: 24, bw: side, bh: side, group });
-    if (filled) for (let k = 0; k < count; k++) b.note(PAD + (k + 1) * (side + 16), y + PAD + SECTION_HEAD, color, undefined, { group, bw: side, bh: side });
+  const [note, gap] = [128, 16];
+  const [tall, step, wide] = [note + gap * 2, note + gap, 11 * (note + gap) + gap];
+  const tiers: [string, string, number][] = [['S', '#DA3A26', 2], ['A', '#FF9F2E', 4], ['B', '#FFD02E', 5], ['C', '#38C1E8', 3], ['D', '#2B62DE', 3], ['E', '#7F4FE6', 1], ['F', '#F067C0', 2]];
+  const line = (flow: 'row' | 'column', x: number, y: number, bw: number, bh: number, extra: Extra) => b.add('section', x, y, { flow, bx: x, by: y, bw, bh, ...extra });
+  const fill = (group: string, x: number, y: number, count: number) => Array.from({ length: count }, (_, i) => b.note(x + gap + i * step, y + gap, 'yellow', 'Rank this', { group, bw: note, bh: note }));
+  const [w, h] = [wide + gap * 2, tiers.length * (tall + gap) + gap];
+  const all = line('column', 0, 0, w, h, { tint: '#1B1A24', tip: 'What are you ranking?' });
+  tiers.forEach(([text, tint, count], i) => {
+    const y = gap + i * (tall + gap);
+    const row = line('row', gap, y, wide, tall, { tint: '#36353F', bare: true, group: all });
+    b.add('rect', gap * 2, y + gap, { text, tint, line: false, bold: true, size: 36, bw: note, bh: note, group: row });
+    if (filled) fill(row, gap + step, y, count);
   });
-  const y = tiers.length * (tall + 32) + 16;
-  const tray = b.area(0, y, wide, tall, 'Still to rank');
-  const [first] = Array.from({ length: filled ? 3 : 8 }, (_, i) => b.note(PAD + i * (side + 16), y + PAD + SECTION_HEAD, 'grey', 'Rank this', { group: tray, bw: side, bh: side }));
+  const [first] = fill(line('row', 0, h + 92, w, tall, { text: 'Still to rank' }), 0, h + 92, filled ? 5 : 11);
   return b.done(first);
 }
 
@@ -308,7 +311,7 @@ export const TEMPLATE_GROUPS: { name: string; items: Template[] }[] = [
     { name: 'Project brief', about: 'Goal, scope, success, risks', make: projectBrief },
     { name: 'User flow', about: 'Screens, choices and paths', make: userFlow },
     { name: 'Competitor analysis', about: 'Compare what others do', make: competitors },
-    { name: 'Tier list', about: 'Rank anything from S to D', make: tierList, preview: () => tierList(true) },
+    { name: 'Tier list', about: 'Rank anything from S to F', make: tierList, preview: () => tierList(true) },
   ] },
   { name: 'Research', items: [
     { name: 'Experiment plan', about: 'From question to conclusion', make: experiment },

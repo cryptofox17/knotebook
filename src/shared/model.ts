@@ -93,6 +93,10 @@ export interface BoardNode {
   /** What a sticker is stuck to, and where: the middle of it, as a part of that thing's width and height. */
   on?: string;
   at?: [number, number];
+  /** For a section: it lines up what is put in it, side by side or one under another. Without it, things stay where they are put. */
+  flow?: 'row' | 'column';
+  /** For a section: its name is hidden. */
+  bare?: boolean;
   /** The section this belongs to. Sections grow and shrink around their members. */
   group?: string;
 }
@@ -123,6 +127,8 @@ export interface BoardDoc {
   hand?: boolean;
   /** What the board's paper looks like. */
   paper?: Paper;
+  /** How strong its lines are, in percent. Without one they are as faint as they always were. */
+  lines?: number;
   mat?: Mat;
   /** Alignment of notes, cards and text that have none of their own. */
   align?: Align;
@@ -228,6 +234,8 @@ export interface Prefs {
   align?: Align;
   doubleClick?: 'note' | 'card' | 'text' | 'topic' | 'nothing';
   paper?: Paper;
+  /** How strong its lines are, in percent. Without one they are as faint as they always were. */
+  lines?: number;
   /** From before light and dark mode each had their own. */
   mat?: Mat;
   matLight?: Mat;

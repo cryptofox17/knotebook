@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { childMap, colorOf, covered, depthOf, drop, dropIntent, duplicate, isWaiting, lookOf, movingSet, penLine, pickUp, promptOf, setLabel, shownText, sketchSize, subtree, TEXT_START, thumbHeight, tonesOf, update } from '../shared/doc';
+import { childMap, colorOf, covered, depthOf, drop, dropIntent, duplicate, isNameless, isWaiting, lookOf, movingSet, penLine, pickUp, promptOf, setLabel, shownText, sketchSize, subtree, TEXT_START, thumbHeight, tonesOf, update } from '../shared/doc';
 import { linesOf } from '../shared/format';
 import { hostOf, youtube, youtubePicture } from '../shared/links';
 import { contains, curvePath, linkCurve, overlaps, penPath, smoothLine, unionRect } from '../shared/geometry';
@@ -9,7 +9,7 @@ import { cameOutOf } from './Home';
 import { themeOf } from './host';
 import { lift, scratch } from './sound';
 import { useWidget } from './tools';
-import { boldOf, COLORS, DEFAULT_COLOR, FREE_LINK, look, matOf, PALETTE, patternOf } from '../shared/style';
+import { boldOf, COLORS, DEFAULT_COLOR, FREE_LINK, gridOf, linesLook, look, matOf, PALETTE, patternOf } from '../shared/style';
 import * as act from './actions';
 import { calm, lieOn, pan, toWorld, zoomAt } from './camera';
 import { NodeEditor } from './Editor';
@@ -52,6 +52,7 @@ export function Board() {
   const boardId = useBoard((s) => s.boardId);
   const mat = useBoard((s) => matOf(s.doc, s.prefs, themeOf(s)));
   const pattern = useBoard((s) => patternOf(s.doc, s.prefs, mat));
+  const lines = useBoard((s) => gridOf(s.doc, s.prefs));
   const selection = useBoard((s) => s.selection);
   const edge = useBoard((s) => s.edge);
   const editing = useBoard((s) => s.editing);
@@ -73,13 +74,17 @@ export function Board() {
   const pen = useBoard((s) => s.pen);
   const erasing = useBoard((s) => s.pen.erase || s.rubbing);
   const world = useRef<HTMLDivElement>(null);
+  const ground = useRef<HTMLDivElement>(null);
   const gesture = useRef<Gesture | null>(null);
   const lastBoard = useRef<string | null>(null);
   const [marquee, setMarquee] = useState<Rect | null>(null);
   const [wire, setWire] = useState<number[] | null>(null);
-  const [target, setTarget] = useState<{ id: string; kind: 'adopt' | 'link' } | null>(null);
+  const [target, nowTarget] = useState<{ id: string; kind: 'adopt' | 'link' } | null>(null);
+  const setTarget = (next: typeof target) => nowTarget((was) => (was?.id === next?.id && was?.kind === next?.kind ? was : next));
   /** What the section being dragged would take in. */
-  const [caught, setCaught] = useState<ReadonlySet<string>>(new Set());
+  const [caught, nowCaught] = useState<ReadonlySet<string>>(new Set());
+  /** Told at every step of a drag, though it rarely changes. */
+  const setCaught = (next: ReadonlySet<string>) => nowCaught((was) => (was.size === next.size && [...next].every((id) => was.has(id)) ? was : next));
   const [panning, setPanning] = useState(false);
 
   const finding = useBoard((s) => (s.find?.query.trim() ? s.find : null));
@@ -161,18 +166,56 @@ export function Board() {
 
   // The camera moves every frame while panning, so it bypasses React.
   useLayoutEffect(() => {
+    // The board is one picture that is moved around, instead of being drawn again for every step. While zooming that
+    // picture is only stretched, and drawn sharp once the view rests or the difference gets too large. Its pattern does
+    // the same, from one drawing to the next.
+    let sharp = 0;
+    let cell = 0;
+    let rest = 0;
+    let live: HTMLElement[] = [];
+    const settle = () => {
+      const { z } = get().camera;
+      clearTimeout(rest);
+      rest = 0;
+      sharp = z;
+      live.forEach((el) => el.style.removeProperty('--iz'));
+      live = [];
+      world.current?.style.removeProperty('will-change');
+      world.current?.style.setProperty('--iz', String(1 / z));
+      cell = z * (z < 0.08 ? 480 : z < 0.2 ? 192 : z < 0.4 ? 96 : z < 0.8 ? 48 : 24);
+      ground.current?.style.setProperty('--step', `${cell}px`);
+      lay();
+    };
+    /** Every pattern repeats after five steps, so it never has to move further than that. */
+    const lay = () => {
+      const { x, y, z } = get().camera;
+      const by = z / sharp;
+      const all = cell * by * 5;
+      const spot = (v: number) => { const to = (((v % all) + all) % all) - all; return by === 1 ? Math.round(to * devicePixelRatio) / devicePixelRatio : to; };
+      if (ground.current) ground.current.style.transform = `translate(${spot(x)}px, ${spot(y)}px) scale(${by})`;
+    };
     const paint = () => {
       const { x, y, z } = get().camera;
-      if (world.current) {
-        world.current.style.transform = `translate(${x}px, ${y}px) scale(${z})`;
-        world.current.style.setProperty('--iz', String(1 / z));
+      const el = world.current!;
+      el.style.transform = `translate(${x}px, ${y}px) scale(${z})${KEEPS_PICTURE ? ' translateZ(0)' : ''}`;
+      if (z === sharp && KEEPS_PICTURE) return lay();
+      if (Math.abs(Math.log(z / sharp)) > 0.22) return settle();
+      lay();
+      // These keep their size on screen, so they are the only ones that follow every step.
+      if (z !== sharp) {
+        if (!rest) live = [...el.querySelectorAll<HTMLElement>('.section > .title, .node.selected, .ghost, .marquee')].slice(0, 60);
+        live.forEach((q) => q.style.setProperty('--iz', String(1 / z)));
       }
-      const step = z < 0.08 ? 480 : z < 0.2 ? 192 : z < 0.4 ? 96 : z < 0.8 ? 48 : 24;
-      root.current?.style.setProperty('--step', `${step * z}px`);
-      root.current?.style.setProperty('background-position', `${x}px ${y}px`);
+      el.style.willChange = 'transform';
+      clearTimeout(rest);
+      rest = window.setTimeout(settle, 140);
     };
+    settle();
     paint();
-    return useBoard.subscribe((s, before) => { if (s.camera !== before.camera) paint(); });
+    // What was there when the board opened is simply there. What comes after that fades in.
+    const open = setTimeout(() => root.current?.setAttribute('data-settled', ''), 500);
+    const stop = useBoard.subscribe((s, before) => { if (s.camera !== before.camera) paint(); });
+    return () => { stop(); clearTimeout(rest); clearTimeout(open); };
   }, []);
 
   useEffect(() => {
@@ -437,7 +480,7 @@ export function Board() {
     if (id && get().doc.nodes[id]?.kind === 'web') return isVideo(id) ? expandVideo(id) : openLink(id);
     if (line) act.editEdge(line);
     else if (id && (get().doc.nodes[id]?.kind !== 'section' || titleHit(id, p))) act.edit(id);
-    else if (!id) {
+    else {
       const add = get().prefs.doubleClick ?? 'note';
       if (add !== 'nothing') act.place(add, p.x, p.y, true);
     }
@@ -510,7 +553,6 @@ export function Board() {
     <div
       ref={root}
       className={`board${panning ? ' panning' : ''}${tool === 'sketch' ? (erasing ? ' erasing' : ' drawing') : tool !== 'select' ? ' placing' : ''}${wire ? ' wiring' : ''}${finding ? ' finding' : ''}`}
-      data-paper={pattern}
       onPointerDown={down}
       onPointerMove={move}
       onPointerUp={up}
@@ -518,6 +560,7 @@ export function Board() {
       onDoubleClick={double}
       onContextMenu={context}
     >
+      <div ref={ground} className="ground" data-paper={pattern} {...linesLook(lines)} aria-hidden="true" />
       {far && <canvas ref={canvas} className="far" aria-hidden="true" />}
       <div ref={world} className={`world${view ? ' big' : ''}${far ? ' distant' : ''}`}>
         {sections.map(node)}
@@ -554,6 +597,9 @@ export function Board() {
 }
 
 const boxOf = (a: { x: number; y: number }, b: { x: number; y: number }): Rect => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+
+/** Only here a picture that is kept is also drawn sharp again at every size. Elsewhere it is kept while the view moves. */
+const KEEPS_PICTURE = 'userAgentData' in navigator;
 
 const isMac = /Mac/.test(navigator.platform);
 
@@ -628,7 +674,7 @@ const NodeView = memo(function NodeView({ node: n, doc, selected, alone, editing
       )}
       {n.kind === 'section' ? null : editing ? <NodeEditor id={n.id} /> : <Words node={n} look={l} empty={empty} />}
       </div>
-      {n.kind === 'section' && <div className="title">{editing ? <NodeEditor id={n.id} /> : <Words node={n} look={l} empty={empty} />}</div>}
+      {n.kind === 'section' && !isNameless(n) && <div className="title">{editing ? <NodeEditor id={n.id} /> : <Words node={n} look={l} empty={empty} />}</div>}
       {!editing && n.kind !== 'section' && ['top', 'right', 'bottom', 'left'].map((side) => <span key={side} className={`dot ${side}`} data-dot={side} />)}
       {resizable && <span className="grip" data-resize />}
       {(hiddenCount > 0 || (hasKids && alone && !editing)) && (

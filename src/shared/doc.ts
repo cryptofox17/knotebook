@@ -60,6 +60,8 @@ export const thumbHeight = (n: BoardNode) => (n.kind === 'web' && n.src ? Math.r
 /** Roughly how big a new one is, for finding it a place. */
 export const sizeHint = (kind: Kind) => ({ w: Math.max(80, SIZES[kind].w), h: SIZES[kind].h || 54 });
 const SECTION_PAD = 24;
+/** In a section that lines things up: around them and between them. */
+const FLOW_GAP = 16;
 /** A member pulled this far outside its section leaves it. */
 const LEAVE_DISTANCE = 60;
 
@@ -122,6 +124,8 @@ export function tonesOf(doc: BoardDoc, id: string): Tones & { own: boolean } {
   }
   return { ...PALETTE[colorOf(doc, id)], own: false };
 }
+/** Stickers and pencil lines lie on top of other things, so they never take a place in a line. */
+const canLineUp = (n: BoardNode) => n.kind !== 'sticker' && n.kind !== 'sketch';
 /** These can have an outline, or go without. */
 export const canLine = (n: BoardNode) => ['note', 'card', 'topic', 'rect', 'ellipse', 'diamond', 'section'].includes(n.kind);
 
@@ -178,6 +182,8 @@ export function movingSet(doc: BoardDoc, ids: Iterable<string>): Set<string> {
 
 // ---- size and layout -----------------------------------------------------
 
+/** Its name is hidden, so nothing stands above it. */
+export const isNameless = (n: BoardNode) => n.kind === 'section' && !!n.bare;
 /** What stands in something empty until it is written in. */
 export const promptOf = (n: BoardNode) => n.tip || (n.kind === 'section' ? 'Untitled section' : n.kind === 'topic' ? 'Idea' : 'Write here');
 
@@ -242,16 +248,17 @@ function measureNode(doc: BoardDoc, n: BoardNode): { w: number; h: number } {
 
 /** The space something takes up, counting a section's name above it. */
 export const withName = (n: BoardNode): Rect => {
-  if (n.kind !== 'section') return n;
+  if (n.kind !== 'section' || isNameless(n)) return n;
   const head = headOf(n.size ?? 17);
   return { x: n.x, y: n.y - head, w: n.w, h: n.h + head };
 };
 
-/** Fits every section around what it holds, inner sections first. */
+/** Lines up what is in the sections that ask for it, and fits every section around what it holds. Inner sections first. */
 function hugSections(all: BoardNode[], at: (id: string) => BoardNode, change: (n: BoardNode) => void, kids: ReadonlyMap<string, readonly BoardNode[]>) {
   const members = new Map<string, string[]>();
   for (const n of all) {
-    if (!n.group || n.parent || !at(n.group)) continue;
+    // A sticker belongs to what it is on, and goes there afterwards.
+    if (!n.group || n.parent || !at(n.group) || (n.kind === 'sticker' && n.on && at(n.on))) continue;
     const list = members.get(n.group);
     if (list) list.push(n.id);
     else members.set(n.group, [n.id]);
@@ -263,16 +270,39 @@ function hugSections(all: BoardNode[], at: (id: string) => BoardNode, change: (n
     if (!n.collapsed) kids.get(id)?.forEach((c) => family(c.id, out));
     return out;
   };
+  const move = (id: string, dx: number, dy: number) => {
+    change(shift(at(id), dx, dy));
+    kids.get(id)?.forEach((c) => move(c.id, dx, dy));
+    members.get(id)?.forEach((m) => move(m, dx, dy));
+  };
+  /** In the order they are in now, by their middles, so something let go between two others ends up between them. */
+  const line = (s: BoardNode, inside: string[]) => {
+    const along = s.flow === 'row' ? 'x' : 'y';
+    const items = inside.filter((m) => canLineUp(at(m))).map((m) => ({ id: m, box: unionRect(family(m))! }));
+    const middle = (b: Rect) => (along === 'x' ? b.x + b.w / 2 : b.y + b.h / 2);
+    let [x, y] = [(s.bx ?? s.x) + FLOW_GAP, (s.by ?? s.y) + FLOW_GAP];
+    for (const { id, box } of items.sort((a, b) => middle(a.box) - middle(b.box))) {
+      const [dx, dy] = [Math.round(x - box.x), Math.round(y - box.y)];
+      if (dx || dy) move(id, dx, dy);
+      if (along === 'x') x += box.w + FLOW_GAP;
+      else y += box.h + FLOW_GAP;
+    }
+  };
   const fit = (id: string) => {
     if (done.has(id)) return;
     done.add(id);
-    const s = at(id);
     const inside = members.get(id) ?? [];
     inside.filter((m) => at(m).kind === 'section').forEach(fit);
+    // Where a line or a size given by hand starts is kept, or something loose at the edge would pull it along.
+    const was = at(id);
+    if (was.bx === undefined && (was.flow || (was.bw && was.bh))) change({ ...was, bx: was.x, by: was.y });
+    if (at(id).flow) line(at(id), inside);
+    const s = at(id);
     const around = unionRect(inside.flatMap((m) => family(m)));
     const areas: Rect[] = [];
     if (around) {
-      areas.push({ x: around.x - SECTION_PAD, y: around.y - SECTION_PAD, w: around.w + SECTION_PAD * 2, h: around.h + SECTION_PAD * 2 });
+      const pad = s.flow ? FLOW_GAP : SECTION_PAD;
+      areas.push({ x: around.x - pad, y: around.y - pad, w: around.w + pad * 2, h: around.h + pad * 2 });
     }
     if (s.bw && s.bh) areas.push({ x: s.bx ?? s.x, y: s.by ?? s.y, w: s.bw, h: s.bh });
     else if (!around) areas.push({ x: s.x, y: s.y, w: SIZES.section.w, h: SIZES.section.h });
@@ -333,6 +363,7 @@ export function relayout(doc: BoardDoc): BoardDoc {
     arrange(n.id, list.filter((c) => c.side !== -1), 1);
     arrange(n.id, list.filter((c) => c.side === -1), -1);
   }
+  if (all.some((n) => n.kind === 'section')) hugSections(all, (id) => nodes[id], change, kids);
   // Stickers go where the thing they are on went.
   for (const { id, kind } of all) {
     if (kind !== 'sticker') continue;
@@ -340,7 +371,6 @@ export function relayout(doc: BoardDoc): BoardDoc {
     const host = n.on && n.at ? nodes[n.on] : undefined;
     if (host) place(n.id, host.x + host.w * n.at![0] - n.w / 2, host.y + host.h * n.at![1] - n.h / 2);
   }
-  if (all.some((n) => n.kind === 'section')) hugSections(all, (id) => nodes[id], change, kids);
   return { ...doc, nodes };
 }
 
@@ -389,13 +419,70 @@ export function settle(unstuck: BoardDoc, ids: string[], before = unstuck): Boar
     const own = movingSet(doc, [id]);
     const [cx, cy] = [n.x + n.w / 2, n.y + n.h / 2];
     const grown = (s: Rect, by: number) => ({ x: s.x - by, y: s.y - by, w: s.w + by * 2, h: s.h + by * 2 });
-    const home = sections
+    // A lined up section closes the gap a thing leaves behind. What counts is where everything was when it was let go.
+    const seen = (q: BoardNode): BoardNode => {
+      for (let up: BoardNode | undefined = q; up; up = doc.nodes[up.group ?? '']) if (up.flow) return before.nodes[q.id] ?? q;
+      return q;
+    };
+    const homes = sections
       // A section only goes inside a bigger one.
       .filter((s) => !own.has(s.id) && (n.kind !== 'section' || s.id === n.group || s.w * s.h > n.w * n.h))
-      .filter((s) => contains(s.id === n.group ? grown(before.nodes[s.id] ?? s, LEAVE_DISTANCE) : s, cx, cy))
-      .sort((a, b) => a.w * a.h - b.w * b.h)[0];
-    return { ...n, group: home?.id };
+      .sort((a, b) => a.w * a.h - b.w * b.h);
+    const around = new Set<string>();
+    for (let up = n.group; up && doc.nodes[up] && !around.has(up); up = doc.nodes[up].group) around.add(up);
+    const right = homes.find((s) => contains(seen(s), cx, cy));
+    // A little past the edge still counts as inside, unless that is where the next section begins.
+    // Sections in a line change places. One does not end up in the other.
+    const line = n.kind === 'section' && !!doc.nodes[n.group ?? '']?.flow;
+    const home = (line || !right || around.has(right.id)) && n.group && doc.nodes[n.group] && !own.has(n.group) && contains(grown(before.nodes[n.group] ?? doc.nodes[n.group], LEAVE_DISTANCE), cx, cy) ? doc.nodes[n.group] : right;
+    return { ...n, group: home && n.kind !== 'section' ? nearest(doc, home, cx, cy) : home?.id };
   })));
+}
+
+/** Between sections that are lined up means in the closest one. */
+function nearest(doc: BoardDoc, home: BoardNode, x: number, y: number): string {
+  const inside = home.flow ? Object.values(doc.nodes).filter((n) => n.group === home.id && canLineUp(n)) : [];
+  if (!inside.length || inside.some((n) => n.kind !== 'section')) return home.id;
+  const away = (s: BoardNode) => Math.hypot(Math.max(s.x - x, 0, x - s.x - s.w), Math.max(s.y - y, 0, y - s.y - s.h));
+  return nearest(doc, inside.reduce((best, s) => (away(s) < away(best) ? s : best)), x, y);
+}
+
+/** Lines up what is in a section, or lets everything stay where it is. */
+export function setFlow(doc: BoardDoc, id: string, flow: BoardNode['flow']): BoardDoc {
+  const s = doc.nodes[id];
+  if (s?.kind !== 'section' || s.flow === flow) return doc;
+  const items = Object.values(doc.nodes).filter((n) => n.group === id && !n.parent && canLineUp(n));
+  if (!flow || !items.length) return relayout(put(doc, { ...s, flow }));
+  // The order someone would read them in, whatever way they were laid out before.
+  const spread = Math.max(...items.map((n) => Math.max(n.w, n.h))) * 2;
+  const lines: BoardNode[][] = [];
+  for (const n of items.sort((a, b) => a.y - b.y)) {
+    const top = lines.at(-1)?.[0];
+    if (top && n.y < top.y + top.h / 2) lines.at(-1)!.push(n);
+    else lines.push([n]);
+  }
+  const moved = lines.flatMap((l) => l.sort((a, b) => a.x - b.x)).flatMap((n, i) => {
+    const [dx, dy] = [s.x + i * spread - n.x - n.w / 2, s.y + i * spread - n.y - n.h / 2];
+    return [...movingSet(doc, [n.id])].filter((q) => !hostOfSticker(doc, doc.nodes[q])).map((q) => shift(doc.nodes[q], dx, dy));
+  });
+  // A size it was given by hand was meant for the way things lay before.
+  return relayout(put(doc, ...moved, { ...s, flow, bx: s.x, by: s.y, bw: undefined, bh: undefined }));
+}
+/** The line something is in, when its section keeps one. */
+const lineOf = (doc: BoardDoc, id: string) => { const n = doc.nodes[id]; return n && !n.parent && canLineUp(n) ? doc.nodes[n.group ?? '']?.flow : undefined; };
+
+/** One place further in its line, for the keyboard. Null when it is not in one, or not in that direction. */
+export function swap(doc: BoardDoc, id: string, dx: number, dy: number): BoardDoc | null {
+  const flow = lineOf(doc, id);
+  const by = flow === 'row' ? dx : dy;
+  if (!flow || !by) return null;
+  const n = doc.nodes[id];
+  const middle = (q: BoardNode) => (flow === 'row' ? q.x + q.w / 2 : q.y + q.h / 2);
+  const line = Object.values(doc.nodes).filter((q) => q.group === n.group && !q.parent && canLineUp(q)).sort((a, b) => middle(a) - middle(b));
+  const other = line[line.findIndex((q) => q.id === id) + Math.sign(by)];
+  if (!other) return doc;
+  const far = middle(other) - middle(n) + Math.sign(by);
+  return relayout(put(doc, ...[...movingSet(doc, [id])].map((q) => shift(doc.nodes[q], flow === 'row' ? far : 0, flow === 'row' ? 0 : far))));
 }
 
 /** What a section would pick up if it was let go here: the loose things whose middle it covers. */
@@ -406,7 +493,7 @@ export function covered(doc: BoardDoc, id: string, at: Rect): string[] {
   return Object.values(doc.nodes)
     .filter((n) => !n.parent && !hostOfSticker(doc, n) && !own.has(n.id) && !around.has(n.id) && contains(at, n.x + n.w / 2, n.y + n.h / 2))
     // Things in another section stay there, unless that section is picked up as a whole.
-    .filter((n) => !n.group || !doc.nodes[n.group] || around.has(n.group))
+    .filter((n) => !n.group || !doc.nodes[n.group] || (around.has(n.group) && !doc.nodes[n.group].flow))
     .filter((n) => n.kind !== 'section' || n.w * n.h < at.w * at.h)
     .map((n) => n.id);
 }
@@ -422,7 +509,12 @@ export function addNodeAt(doc: BoardDoc, kind: Kind, x: number, y: number, extra
   const made = addNode(doc, kind, x, y, extra);
   const n = made.doc.nodes[made.id];
   // Loose words start where you click, like writing on paper.
-  const placed = settle(put(made.doc, shift(n, kind === 'text' && !n.text ? -TEXT_START : -n.w / 2, -n.h / 2)), [made.id]);
+  let placed = settle(put(made.doc, shift(n, kind === 'text' && !n.text ? -TEXT_START : -n.w / 2, -n.h / 2)), [made.id]);
+  // In a line of smaller things a new note is as small as they are.
+  const flow = kind === 'note' && !extra.bw ? lineOf(placed, made.id) : undefined;
+  const first = flow && Object.values(placed.nodes).find((q) => q.id !== made.id && q.group === placed.nodes[made.id].group && !q.parent && canLineUp(q) && q.kind !== 'section');
+  const side = first ? (flow === 'row' ? first.h : first.w) : 0;
+  if (side >= 100 && side < n.w) placed = update(placed, made.id, { bw: side, bh: side });
   return { doc: kind === 'section' ? pickUp(placed, made.id) : placed, id: made.id };
 }
 
@@ -524,6 +616,9 @@ export function addBeside(doc: BoardDoc, id: string) {
   const taken = (q: Rect) => Object.values(doc.nodes).some((o) => o.kind !== 'section' && distance(o, q) < 8);
   while (taken({ x, y: n.y, w: n.w, h: n.h })) x += n.w + 24;
   if (n.kind === 'image' || n.kind === 'web' || n.kind === 'color' || n.kind === 'sticker') return addToward(doc, id, 1, 0);
+  // In a line it comes right after this one, and the rest makes room.
+  const flow = lineOf(doc, id);
+  if (flow) return addNode(doc, n.kind, flow === 'row' ? n.x + n.w + 1 : n.x, flow === 'row' ? n.y : n.y + n.h + 1, { color: n.color, bw: n.bw, bh: n.bh, group: n.group });
   return addNode(doc, n.kind, x, n.y, { color: n.color, bw: n.bw, bh: n.bh, group: n.group });
 }
 
@@ -588,7 +683,11 @@ export function addToward(doc: BoardDoc, id: string, vx: number, vy: number) {
   if (vx > 0) at.x = from.x + from.w - n.w;
   if (vy > 0) at.y = from.y + from.h - n.h;
   const others = Object.values(doc.nodes).filter((o) => o.kind !== 'section');
-  do {
+  // In a line it comes right beside this one, and the rest makes room.
+  if (lineOf(doc, id) === (vx ? 'row' : 'column')) {
+    at.x = vx ? n.x + vx * (vx > 0 ? from.w + 1 : n.w + 1) : n.x;
+    at.y = vy ? n.y + vy * (vy > 0 ? from.h + 1 : n.h + 1) : n.y;
+  } else do {
     at.x += vx * (n.w + gap);
     at.y += vy * (n.h + gap);
   } while (others.some((o) => distance(o, at) < 8));
@@ -746,10 +845,13 @@ export function group(doc: BoardDoc, ids: Iterable<string>) {
 /** Removes sections but keeps what was in them. */
 export function ungroup(doc: BoardDoc, ids: Iterable<string>): BoardDoc {
   const gone = new Set([...ids].filter((id) => doc.nodes[id]?.kind === 'section'));
+  // Out of several inside each other, it ends up in the first one that stays.
+  const keeps = (id: string | undefined): string | undefined => (id && gone.has(id) ? keeps(doc.nodes[id].group) : id);
   const nodes = Object.fromEntries(Object.entries(doc.nodes).filter(([id]) => !gone.has(id)).map(([id, n]) => [
-    id, n.group && gone.has(n.group) ? { ...n, group: doc.nodes[n.group].group } : n,
+    id, n.group && gone.has(n.group) ? { ...n, group: keeps(n.group) } : n,
   ]));
-  return relayout({ ...doc, nodes });
+  const edges = Object.fromEntries(Object.entries(doc.edges).filter(([, e]) => nodes[e.from] && nodes[e.to]));
+  return relayout({ ...doc, nodes, edges });
 }
 
 export function duplicate(doc: BoardDoc, ids: Iterable<string>, dx = 32, dy = 32) {
@@ -874,7 +976,11 @@ export function insertStarter(doc: BoardDoc, starter: Starter, x: number, y: num
 
 /** Brings boards from earlier versions up to date without anything moving. */
 export function migrate(doc: BoardDoc): BoardDoc {
-  if (doc.v === 3) return relayout(doc);
+  if (doc.v === 3) {
+    // Tier lists had rows of their own kind, before every section could line things up.
+    const old = Object.values(doc.nodes).filter((n) => 'row' in n);
+    return relayout(old.length ? put(doc, ...old.map((n) => { const { row: _row, ...rest } = n as BoardNode & { row?: boolean }; return { ...rest, flow: 'row' as const, bare: !n.text || undefined }; })) : doc);
+  }
   if (doc.v === 2) {
     // A section's name used to be inside it, at the top. The area now starts below the name.
     const nodes = Object.fromEntries(Object.values(doc.nodes).map((n) => [n.id, n.kind !== 'section' ? n : {

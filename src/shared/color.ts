@@ -100,6 +100,11 @@ export function contrast(a: string, b: string): number {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 export const inkOn = (hex: string) => (contrast(hex, '#FFFFFF') > contrast(hex, '#1F2328') ? '#FFFFFF' : '#1F2328');
+/** How different two colours look. Colourfulness counts for more than lightness. */
+export function apart(a: string, b: string): number {
+  const [x, y] = [toLab(rgbOf(a)), toLab(rgbOf(b))];
+  return Math.hypot(x[0] - y[0], 1.6 * (x[1] - y[1]), 1.6 * (x[2] - y[2]));
+}
 export const isPale = (hex: string) => toLab(rgbOf(hex))[0] > 0.94;
 
 // ---- making --------------------------------------------------------------
