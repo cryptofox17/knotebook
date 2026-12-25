@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Knotebook</title>
+    <link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <script>
+      // The colour it had last time, so the window does not flash white before the board is there.
+      // The very first time, Penpot says in the address whether it is dark.
+      try { document.documentElement.style.setProperty('--canvas', localStorage.getItem('thoughtboard-ground') || ((/theme=(\w+)/.exec(location.hash + location.search)?.[1] ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) === 'dark' ? '#211e40' : '#d6caf9')); } catch { /* white it is */ }
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/board/main.tsx"></script>
+  </body>
+</html>
