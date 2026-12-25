@@ -246,7 +246,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--accent); ou
 .wire { fill: none; stroke: var(--accent); stroke-width: 2; }
 .link-label.editing { background: var(--accent); color: var(--canvas); padding: 5px 10px; }
 .link-label.editing input::placeholder { color: inherit; opacity: 0.75; }
-.link-label { position: absolute; left: 0; top: 0; padding: 3px 8px; border-radius: 7px; background: #fff; color: #1f2328; font-size: 14px; line-height: 1.2; max-width: 260px; text-align: center; cursor: pointer; }
+.link-label { position: absolute; left: 0; top: 0; width: max-content; padding: 3px 8px; border-radius: 7px; background: #fff; color: #1f2328; font-size: 14px; line-height: 1.2; max-width: 260px; text-align: center; cursor: pointer; }
 .link-label input { border: 0; outline: 0; padding: 0; background: none; text-align: center; color: inherit; }
 .marquee { position: absolute; left: 0; top: 0; border: calc(1px * var(--iz)) solid var(--accent); background: var(--accent-soft); pointer-events: none; }
 
@@ -517,7 +517,7 @@ kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 .nb-wire { position: absolute; left: 50%; top: 0; bottom: 0; width: 46px; margin-left: -23px; transform: translateZ(14px); pointer-events: none; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='46' height='36' viewBox='0 0 46 36'%3E%3Cpath d='M9 15C12 5 34 5 37 15' fill='none' stroke='%230000002b' stroke-width='3.4' transform='translate(0 3.4)'/%3E%3Cpath d='M9 22C12 12 34 12 37 22' fill='none' stroke='%230000002b' stroke-width='3.4' transform='translate(0 3.4)'/%3E%3Cpath d='M9 15C12 5 34 5 37 15' fill='none' stroke='%236f757d' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M10.5 12C15 5.6 31 5.6 35.500 12' fill='none' stroke='%23eef0f2' stroke-width='1.1' stroke-linecap='round'/%3E%3Cpath d='M9 22C12 12 34 12 37 22' fill='none' stroke='%236f757d' stroke-width='3.2' stroke-linecap='round'/%3E%3Cpath d='M10.5 19C15 12.6 31 12.6 35.500 19' fill='none' stroke='%23eef0f2' stroke-width='1.1' stroke-linecap='round'/%3E%3C/svg%3E") 0 0 / 46px 36px no-repeat round; }
 
 /* Paper markers. Each is stuck to its own page and goes along when that turns. */
-.nb-tab { position: absolute; left: calc(100% - 26px); top: calc(46px + var(--i) * 52px); width: calc(var(--out) + 26px); height: 40px; padding: 0; border-radius: 0 4px 4px 0; background: var(--flag); transform: translateX(-12px); transform-style: preserve-3d; box-shadow: 0 1px 2px #00000030; transition: transform 0.24s var(--ease-out); }
+.nb-tab { position: absolute; left: calc(100% - 26px); top: calc(46px + var(--i) * var(--every, 52px)); width: calc(var(--out) + 26px); height: 40px; padding: 0; border-radius: 0 4px 4px 0; background: var(--flag); transform: translateX(-12px); transform-style: preserve-3d; box-shadow: 0 1px 2px #00000030; transition: transform 0.24s var(--ease-out); }
 .nb-tab:hover { transform: translateX(-7px); }
 .nb-tab.on { transform: none; }
 .nb-tab span { position: absolute; inset: 0 0 0 46px; display: flex; align-items: center; color: #26282d; font-size: 14px; font-weight: 600; backface-visibility: hidden; }
@@ -566,7 +566,7 @@ kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 
 /* Templates: little pictures, cut out and glued in, with their name beside them. */
 .nb-page h2 { flex: none; height: calc((100% - 48px) / 3); margin: 0 0 24px; font-size: clamp(34px, 4.4vw, 56px); line-height: 1; font-weight: 600; letter-spacing: -0.035em; display: flex; align-items: center; }
-.shelf { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px; }
+.shelf { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .nb-page.right .shelf { grid-template-rows: repeat(3, minmax(0, 1fr)); }
 .shelf button { min-height: 0; display: flex; align-items: center; gap: 18px; padding: 0; text-align: left; }
 .shelf button:focus-visible { outline: 0; }
@@ -578,7 +578,7 @@ kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 .shelf button:active .cutout { transform: scale(0.98); }
 .cutout svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .shelf .drawn { stroke: #26282d38; stroke-width: 4; }
-.shelf b { font-weight: 600; font-size: 17px; line-height: 23px; text-wrap: balance; }
+.shelf b { min-width: 0; font-weight: 600; font-size: 17px; line-height: 23px; text-wrap: balance; }
 
 /* Your own templates. */
 .shelf .slip { height: 44px; padding: 0 16px 0 12px; gap: 9px; border-radius: 3px; background: var(--clipping); box-shadow: 0 0 1px #26243f80, 0 1px 2px #26243f2e; font-size: 16px; font-weight: 600; transition: transform 0.16s var(--ease-out), background 0.16s; }
@@ -686,6 +686,10 @@ kbd { font: inherit; font-size: 12.5px; color: var(--muted); }
 @media (max-height: 730px) { .toolbar:is([data-side='left'], [data-side='right']) { gap: 2px; } }
 @media (max-height: 640px) { .toolbar:is([data-side='left'], [data-side='right']) { --s: 43px; gap: 2px; } .toolbar:is([data-side='left'], [data-side='right']) :is(.toolbar > button, .dock-slot > button) .object { scale: 0.86; } }
 @media (max-width: 620px) { .toolbar:is([data-side='bottom'], [data-side='top']) { --s: 46px; gap: 1px; } }
+/* In a low window the tabs sit closer together, clear of the colours under them. */
+@media (max-height: 700px) { .nb { --every: 44px; } .nb-tab { height: 36px; } }
+@media (max-height: 635px) { .nb { --every: 38px; } .nb-tab { height: 32px; } .start > .mats button { height: 23px; } }
+@media (max-width: 1100px) { .shelf button { gap: 10px; } .cutout { max-width: 52%; } .shelf b { font-size: 16px; line-height: 21px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
 /* Formatting */
