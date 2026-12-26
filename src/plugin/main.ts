@@ -300,7 +300,7 @@ async function putBack({ boards, open: reopen }: Extract<ToPlugin, { type: 'putB
   try {
     for (const b of boards) {
       if (penpot.currentFile?.pages.some((p) => p.id === b.pageId)) await goTo(b.pageId);
-      const board = Mirror.create(b.name);
+      const board = Mirror.create(b.name, b.scene.ground);
       board.x = b.x;
       board.y = b.y;
       store(board, 'doc', b.doc);
@@ -380,7 +380,7 @@ penpot.ui.onMessage<ToPlugin>(async (message) => {
         break;
       }
       case 'create': {
-        const board = Mirror.create(message.name);
+        const board = Mirror.create(message.name, message.scene.ground);
         store(board, 'doc', message.doc);
         attach(board);
         send({ type: 'loaded', boardId: board.id, doc: message.doc });

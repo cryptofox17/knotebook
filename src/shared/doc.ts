@@ -4,7 +4,7 @@ import { hostOf } from './links';
 import { linesOf, remark, toggleAll, type Style } from './format';
 import type { Align, BoardDoc, BoardEdge, BoardNode, ColorKey, Kind, Mark, PenStroke, Rect, Scene, SceneLink, SceneNode } from './model';
 import { isMark, isSilent, isWidget } from './model';
-import { BRANCH_COLORS, DEFAULT_COLOR, DEFAULT_FONT, FREE_LINK, HAND_FONT, INK, LINE_HEIGHT, look, PALETTE, SECTION_HEAD, headOf, type Look, type Tones } from './style';
+import { BRANCH_COLORS, DEFAULT_COLOR, DARK_INK, DEFAULT_FONT, FREE_LINK, HAND_FONT, INK, LINE_HEIGHT, look, PALETTE, SECTION_HEAD, headOf, type Ground, type Look, type Tones } from './style';
 
 /** Size of a block of text wrapped at `maxWidth`. The board supplies a real one. */
 export type Measure = (text: string, size: number, bold: boolean, maxWidth: number, font: string, runs?: Mark[]) => { w: number; h: number };
@@ -133,6 +133,17 @@ export const lookOf = (doc: BoardDoc, id: string): Look & { font: string } => ({
   ...withOwn(usualLook(doc, id), doc.nodes[id]),
   font: doc.hand && doc.nodes[id].kind === 'note' ? HAND_FONT : (doc.font ?? DEFAULT_FONT),
 });
+
+/** Grey sections let the background through. The others have a colour of their own. */
+const isClear = (doc: BoardDoc, n: BoardNode) => n.kind === 'section' && !n.tint && colorOf(doc, n.id) === 'grey';
+/** The ink for words without a colour of their own that are in a coloured section. Null when they are straight on the board. */
+export function inkInside(doc: BoardDoc, id: string): string | null {
+  const n = ancestors(doc, id).at(-1) ?? doc.nodes[id];
+  for (let s = doc.nodes[n.group ?? '']; s; s = doc.nodes[s.group ?? '']) {
+    if (!isClear(doc, s)) return inkOn(lookOf(doc, s.id).fill!) === '#FFFFFF' ? '#FFFFFF' : DARK_INK;
+  }
+  return null;
+}
 
 /** How a node looks before anyone formats it: its type, its place in a mind map, and the board's alignment. */
 export function usualLook(doc: BoardDoc, id: string): Look {
@@ -1009,13 +1020,13 @@ export function migrate(doc: BoardDoc): BoardDoc {
 export const penLine = (c: PenStroke['color']): string | null => (c === 'ink' ? null : c.startsWith('#') ? c : PALETTE[c as ColorKey].line);
 
 /** Pencil lines at the size the sketch has now. */
-function strokesOf(n: BoardNode) {
+function strokesOf(n: BoardNode, ink = INK) {
   if (n.kind !== 'sketch' || !n.strokes) return null;
   const from = sketchSize(n.strokes);
   const [sx, sy] = [n.w / from.w, n.h / from.h];
   return n.strokes.map((s) => ({
     p: s.p.map((v, i) => Math.round(v * (i % 2 ? sy : sx) * 10) / 10),
-    color: penLine(s.color) ?? INK,
+    color: penLine(s.color) ?? ink,
     width: s.width,
   }));
 }
@@ -1088,7 +1099,8 @@ function blocksOf(n: BoardNode, l: Look): SceneNode['blocks'] {
   return blocks;
 }
 
-export function toScene(doc: BoardDoc): Scene {
+/** With `ground` everything that is straight on the background goes with it, as on the board. */
+export function toScene(doc: BoardDoc, ground?: Ground): Scene {
   const nodes: SceneNode[] = [];
   const links: SceneLink[] = [];
   // Sections go first, outer ones before the ones inside them.
@@ -1102,7 +1114,11 @@ export function toScene(doc: BoardDoc): Scene {
   for (const n of ordered) {
     const hidden = isHidden(doc, n.id);
     const l = lookOf(doc, n.id);
-    nodes.push({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, text: shownText(n).trimEnd(), hidden, inside: holder(n), strokes: strokesOf(n), sticker: n.sticker ?? null, image: (n.src && doc.media?.[n.src]) || null, thumb: thumbHeight(n), url: n.url ?? null, ...l, blocks: blocksOf(n, l) });
+    const onGround = ground && {
+      ...((n.kind === 'section' || (n.kind === 'text' && !n.tint)) && { ink: inkInside(doc, n.id) ?? ground.ink }),
+      ...(isClear(doc, n) && { fill: ground.section, veil: ground.veil }),
+    };
+    nodes.push({ id: n.id, x: n.x, y: n.y, w: n.w, h: n.h, text: shownText(n).trimEnd(), hidden, inside: holder(n), strokes: strokesOf(n, ground?.ink), sticker: n.sticker ?? null, image: (n.src && doc.media?.[n.src]) || null, thumb: thumbHeight(n), url: n.url ?? null, ...l, ...onGround, blocks: blocksOf(n, l) });
     const parent = n.parent && doc.nodes[n.parent];
     if (parent) {
       links.push({ id: `b.${n.id}`, inside: holder(n), p: branchCurve(parent, n), color: tonesOf(doc, n.id).line, width: depthOf(doc, n.id) === 1 ? 3 : 2, arrow: false, hidden });
@@ -1126,5 +1142,5 @@ export function toScene(doc: BoardDoc): Scene {
       });
     }
   }
-  return { nodes, links };
+  return { ...(ground && { ground: ground.fill }), nodes, links };
 }

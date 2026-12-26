@@ -1,4 +1,4 @@
-import { colorOf, isNameless, isWaiting, lookOf, promptOf, shownText, sketchSize, thumbHeight, tonesOf } from '../shared/doc';
+import { colorOf, inkInside, isNameless, isWaiting, lookOf, promptOf, shownText, sketchSize, thumbHeight, tonesOf } from '../shared/doc';
 import { branchCurve, contains, curvePoint, linkCurve, overlaps, penPath } from '../shared/geometry';
 import { type BoardDoc, type BoardNode, isSilent, isWidget, type Rect } from '../shared/model';
 import { STICKERS, type StickerName } from '../shared/stickers';
@@ -133,7 +133,7 @@ export function paint(canvas: HTMLCanvasElement, s: Scene, again: () => void) {
       dim(id);
       if (!n.text) c.globalAlpha *= 0.55;
       c.font = `${boldOf(kit.l.font)} ${size}px ${family(kit.l.font)}`;
-      c.fillStyle = inks.ink;
+      c.fillStyle = inkInside(s.doc, id) ?? inks.ink;
       c.textAlign = 'left';
       c.fillText(n.text || promptOf(n), r.x + 2, r.y - 5 - size * 0.65);
     }
@@ -221,7 +221,7 @@ export function paint(canvas: HTMLCanvasElement, s: Scene, again: () => void) {
       if (print) cover(c, print, r.x, r.y, r.w, top);
       else { c.fillStyle = '#dde1e6'; c.fillRect(r.x, r.y, r.w, top); }
     }
-    words(c, n, kit, r, top, z, n.kind === 'text' && !n.tint ? inks.ink : l.ink);
+    words(c, n, kit, r, top, z, n.kind === 'text' && !n.tint ? (inkInside(s.doc, id) ?? inks.ink) : l.ink);
   }
 
   c.globalAlpha = 1;

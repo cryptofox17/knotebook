@@ -27,6 +27,8 @@ const MOVED = 1;
 type Seen = [shape: string, x: number, y: number, text: string, style: string, w?: number, h?: number];
 interface SyncState {
   origin: [number, number];
+  /** The background it was last given. Another one, chosen in Penpot, stays until the board gets a new one. */
+  ground?: string;
   nodes: Record<string, Seen>;
   links: Record<string, [shape: string, style: string]>;
 }
@@ -60,7 +62,7 @@ const read = (shape: Shape): string | undefined => {
 };
 
 const styleOf = (n: SceneNode) =>
-  hash([n.shape, n.radius, n.fill, n.stroke, n.ink, n.size, n.bold, n.align, n.top, n.padX, n.padY, n.w, n.h, n.hidden, n.section, n.font, n.paper, n.bottom, n.image?.id, n.thumb, n.url, n.sticker, JSON.stringify(n.blocks.map((b) => [b.align, b.runs, b.text.length])), n.strokes && JSON.stringify(n.strokes)].join());
+  hash([n.shape, n.radius, n.fill, n.stroke, n.ink, n.size, n.bold, n.align, n.top, n.padX, n.padY, n.w, n.h, n.hidden, n.section, n.font, n.paper, n.bottom, n.image?.id, n.thumb, n.url, n.sticker, JSON.stringify(n.blocks.map((b) => [b.align, b.runs, b.text.length])), n.strokes && JSON.stringify(n.strokes)].join() + (n.veil ? ` ${n.veil}` : ''));
 const linkStyle = (l: SceneLink) => hash([l.p, l.color, l.width, l.arrow, l.hidden].join());
 
 export const isKnotebook = (s: Shape | null | undefined): s is Board => isBoard(s) && !!recall(s, DOC_KEY);
@@ -146,12 +148,12 @@ export class Mirror {
     this.remember(recall(board, DOC_KEY));
   }
 
-  static create(name: string): Board {
+  static create(name: string, ground = PAGE_FILL): Board {
     const board = penpot.createBoard();
     const others = (penpot.root as Board | null)?.children.filter((c) => c.id !== board.id) ?? [];
     const edge = unionRect(others.map((c) => ({ x: c.x, y: c.y, w: c.width, h: c.height })));
     board.name = name;
-    board.fills = [{ fillColor: PAGE_FILL, fillOpacity: 1 }];
+    board.fills = [{ fillColor: ground, fillOpacity: 1 }];
     board.resize(800, 600);
     board.x = edge ? Math.ceil(edge.x + edge.w + 200) : 0;
     board.y = edge ? Math.floor(edge.y) : 0;
@@ -365,6 +367,10 @@ export class Mirror {
     let more = true;
     try {
       this.fitBoard(scene);
+      if (scene.ground && scene.ground !== this.state.ground) {
+        this.board.fills = [{ fillColor: scene.ground, fillOpacity: 1 }];
+        this.state.ground = scene.ground;
+      }
       const page = penpot.currentPage!;
       const ox = this.board.x - this.state.origin[0];
       const oy = this.board.y - this.state.origin[1];
@@ -569,7 +575,7 @@ export class Mirror {
     board.resize(n.w, n.h);
     const plain = n.shape === 'rect' || n.shape === 'image';
     // Grey until Penpot has the picture.
-    board.fills = n.image && !n.thumb ? [pictureFill(n.image)] : plain && n.fill ? [{ fillColor: n.fill, fillOpacity: 1 }] : [];
+    board.fills = n.image && !n.thumb ? [pictureFill(n.image)] : plain && n.fill ? [{ fillColor: n.fill, fillOpacity: n.veil ?? 1 }] : [];
     board.strokes = plain && n.stroke ? [outline(n.stroke)] : [];
     board.shadows = n.paper ? PAPER_SHADOWS : [];
     board.borderRadius = plain ? n.radius : 0;

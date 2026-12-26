@@ -166,6 +166,8 @@ export interface SceneNode extends Rect {
   /** The text again, split where the alignment changes, with its formatting. */
   blocks: { text: string; align: Align; runs: Mark[] }[];
   fill: string | null;
+  /** How much of the fill there is, when what lies below shines through. */
+  veil?: number;
   stroke: string | null;
   text: string;
   ink: string;
@@ -192,6 +194,8 @@ export interface SceneLink {
 }
 
 export interface Scene {
+  /** The colour of the whole board. Without one the page keeps what it has. */
+  ground?: string;
   nodes: SceneNode[];
   links: SceneLink[];
 }

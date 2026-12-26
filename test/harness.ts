@@ -46,7 +46,7 @@ function draw(s: FakeShape): string {
   if (s.hidden) return '';
   const fill = (s.fills[0] as { fillColor?: string })?.fillColor ?? (s.fills[0] as { fillColorGradient?: { stops: { color: string }[] } })?.fillColorGradient?.stops[2].color ?? 'none';
   const k = s.strokes[0] as { strokeColor?: string; strokeWidth?: number } | undefined;
-  const paint = `fill="${s.type === 'path' && !s.fills.length ? 'none' : fill}" stroke="${k?.strokeColor ?? 'none'}" stroke-width="${k?.strokeWidth ?? 0}"`;
+  const paint = `fill="${s.type === 'path' && !s.fills.length ? 'none' : fill}" fill-opacity="${(s.fills[0] as { fillOpacity?: number })?.fillOpacity ?? 1}" stroke="${k?.strokeColor ?? 'none'}" stroke-width="${k?.strokeWidth ?? 0}"`;
   const shade = s.type === 'board' && s.shadows.length ? 'style="filter:drop-shadow(0 6px 4px #0004)"' : '';
   const image = (s.fills[0] as { fillImage?: { id: string; mtype: string } })?.fillImage;
   if (image) {

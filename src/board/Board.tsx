@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
-import { childMap, colorOf, covered, depthOf, drop, dropIntent, duplicate, isNameless, isWaiting, lookOf, movingSet, penLine, pickUp, promptOf, setLabel, shownText, sketchSize, subtree, TEXT_START, thumbHeight, tonesOf, update } from '../shared/doc';
+import { childMap, colorOf, covered, depthOf, drop, dropIntent, duplicate, inkInside, isNameless, isWaiting, lookOf, movingSet, penLine, pickUp, promptOf, setLabel, shownText, sketchSize, subtree, TEXT_START, thumbHeight, tonesOf, update } from '../shared/doc';
 import { linesOf } from '../shared/format';
 import { hostOf, youtube, youtubePicture } from '../shared/links';
 import { contains, curvePath, linkCurve, overlaps, penPath, smoothLine, unionRect } from '../shared/geometry';
@@ -636,7 +636,7 @@ const NodeView = memo(function NodeView({ node: n, doc, selected, alone, editing
     '--size': `${l.size}px`,
     width: n.w,
     height: n.h,
-    color: (n.kind === 'text' && !n.tint) || n.kind === 'section' ? 'var(--canvas-ink)' : l.ink,
+    color: (n.kind === 'text' && !n.tint) || n.kind === 'section' ? (inkInside(doc, n.id) ?? 'var(--canvas-ink)') : l.ink,
     fontSize: l.size,
     fontWeight: l.bold ? boldOf(l.font) : 400,
     fontFamily: family(l.font),
@@ -693,7 +693,7 @@ const NodeView = memo(function NodeView({ node: n, doc, selected, alone, editing
 /** Everything outside a node that changes how it looks: its level, inherited colour, and the side its parent is on. */
 function lookKey(doc: BoardDoc, n: BoardNode) {
   const parent = n.parent ? doc.nodes[n.parent] : undefined;
-  return `${Math.min(2, depthOf(doc, n.id))} ${tonesOf(doc, n.id).fill} ${tonesOf(doc, n.id).line} ${parent && n.x < parent.x}`;
+  return `${Math.min(2, depthOf(doc, n.id))} ${tonesOf(doc, n.id).fill} ${tonesOf(doc, n.id).line} ${parent && n.x < parent.x} ${n.kind === 'text' || n.kind === 'section' ? inkInside(doc, n.id) : ''}`;
 }
 
 function Words({ node: n, look: l, empty }: { node: BoardNode; look: ReturnType<typeof lookOf>; empty: string }) {

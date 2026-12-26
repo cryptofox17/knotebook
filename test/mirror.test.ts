@@ -1,6 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest';
 import * as ops from '../src/shared/doc';
 import type { BoardDoc, PagePatch } from '../src/shared/model';
+import { groundOf } from '../src/shared/style';
 import { isKnotebook, Mirror, moveOldBoard } from '../src/plugin/mirror';
 import { fakePenpot, type FakeShape } from './fakePenpot';
 
@@ -453,4 +454,47 @@ test('link cards are drawn with their picture and open their page once clicked',
   expect(drawn(board, id).interactions.map((i) => i.action.url)).toEqual(['https://penpot.app/']);
   mirror.pull();
   expect(patches).toEqual([]);
+});
+
+const fillOf = (s: FakeShape) => s.fills[0] as { fillColor: string; fillOpacity: number };
+const push = (m: Mirror, doc: BoardDoc, mat: Parameters<typeof groundOf>[0]) => { m.push(JSON.stringify(doc), ops.toScene(doc, groundOf(mat)), doc.name, seq, () => {}); vi.runAllTimers(); };
+
+test('the page has the background of the board, and what is written on it can be read', () => {
+  let doc = ops.emptyDoc('Night');
+  const add = (kind: 'text' | 'section' | 'note', x: number, more: object) => { const r = ops.addNode(doc, kind, x, 0, more); doc = r.doc; return r.id; };
+  const loose = add('text', 0, { text: 'Loose' });
+  const own = add('text', 300, { text: 'Own', tint: '#FF8800' });
+  const grey = add('section', 700, { text: 'Grey' });
+  const pink = add('section', 1500, { text: 'Pink', color: 'pink' });
+  const note = add('note', 2400, { text: 'Note' });
+  const there = add('text', 3000, { text: 'In pink' });
+  doc = { ...doc, nodes: { ...doc.nodes, [there]: { ...doc.nodes[there], group: pink } } };
+  const board = Mirror.create('Night') as unknown as FakeShape;
+  const m = watch(board);
+  push(m, doc, 'night');
+  const ink = (id: string) => { const s = drawn(board, id); return fillOf(s.type === 'text' ? s : words(s)).fillColor; };
+  expect(fillOf(board).fillColor).toBe('#211E40');
+  expect([ink(loose), ink(own), ink(grey), ink(pink)]).toEqual(['#FFFFFF', '#FF8800', '#FFFFFF', '#FFFFFF']);
+  expect(ink(there)).toBe('#211E40');
+  expect(ink(note)).toBe('#1F2328');
+  expect(fillOf(drawn(board, grey))).toEqual({ fillColor: '#FFFFFF', fillOpacity: 0.12 });
+  expect(fillOf(drawn(board, pink)).fillOpacity).toBe(1);
+
+  // A light one again: everything goes along, and none of it counts as an edit.
+  push(m, doc, 'butter');
+  expect(fillOf(board).fillColor).toBe('#FAE7A3');
+  expect([ink(loose), ink(grey), ink(there)]).toEqual(['#211E40', '#211E40', '#211E40']);
+  m.pull();
+  expect([patches, deleted]).toEqual([[], []]);
+});
+
+test('a background chosen in Penpot stays until the board gets another one', () => {
+  const doc = ops.addNode(ops.emptyDoc('Mine'), 'note', 0, 0, { text: 'A' }).doc;
+  const board = Mirror.create('Mine') as unknown as FakeShape;
+  push(watch(board), doc, 'night');
+  board.fills = [{ fillColor: '#123456', fillOpacity: 1 }];
+  push(watch(board), doc, 'night');
+  expect(fillOf(board).fillColor).toBe('#123456');
+  push(watch(board), doc, 'sky');
+  expect(fillOf(board).fillColor).toBe('#BED5FB');
 });

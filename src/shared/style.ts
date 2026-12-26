@@ -54,6 +54,15 @@ export function matOf(doc: Lies, prefs: Lies, theme: 'light' | 'dark'): MatColor
   const usual = own ?? (isMat(prefs.mat) && matIsDark(prefs.mat) !== (theme === 'dark') ? undefined : prefs.mat);
   return isMat(usual) ? usual : usual === 'paper' ? paper : USUAL_MAT[theme];
 }
+/** A background and what goes straight on it: its ink, and what a plain section is made of. The board and the Penpot page
+    share these, so a board looks the same in both. */
+export interface Ground { fill: string; ink: string; section: string; veil: number }
+export const DARK_INK = '#211E40';
+export function groundOf(mat: MatColor | null): Ground {
+  // The dark paper, which is only there in dark mode.
+  if (!mat) return { fill: '#1C1A33', ink: '#F4F2FF', section: '#2A2749', veil: 1 };
+  return matIsDark(mat) ? { fill: matFill(mat), ink: '#FFFFFF', section: '#FFFFFF', veil: 0.12 } : { fill: matFill(mat), ink: DARK_INK, section: '#3A2F70', veil: 0.1 };
+}
 export const USUAL_MAT = { light: 'lilac', dark: 'night' } as const;
 /** What is printed on it. */
 /** Lines go from not there at all to this. */

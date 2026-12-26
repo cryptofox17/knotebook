@@ -1,6 +1,6 @@
 import { drop, fingerprint, migrate, relayout, removeNodes, setLabel, titleFrom, toScene, update } from '../shared/doc';
 import type { BoardDoc, Mat, PagePatch, Prefs, RemovedBoard, ToBoard, ToPlugin } from '../shared/model';
-import { DEFAULT_FONT, type MatColor, matIsDark, matOf, NEW_FONT, USUAL_MAT } from '../shared/style';
+import { DEFAULT_FONT, groundOf, type MatColor, matIsDark, matOf, NEW_FONT, USUAL_MAT } from '../shared/style';
 import { fitBoard, reveal } from './camera';
 import { fetchPixels, received, refused, stored, waiting } from './images';
 import { loadFont } from './measure';
@@ -55,6 +55,10 @@ function parse(json: string | null): BoardDoc | null {
   }
 }
 
+const matNow = (s: ReturnType<typeof get>) => matOf(s.doc, s.prefs, themeOf(s));
+/** What goes on the Penpot page, on the background the board has here. */
+const sceneOf = (doc: BoardDoc) => toScene(doc, groundOf(matNow({ ...get(), doc })));
+
 function saveNow() {
   clearTimeout(saveTimer);
   const { doc, boardId } = get();
@@ -67,7 +71,7 @@ function saveNow() {
   if (!embedded) return set({ save: 'saved' });
   // Not over what somebody else did. It stays here until it is clear what should happen with it.
   if (get().save === 'changed') return;
-  post({ type: 'save', boardId, doc: json, scene: toScene(doc), name: doc.name, seq: ++seq, ack });
+  post({ type: 'save', boardId, doc: json, scene: sceneOf(doc), name: doc.name, seq: ++seq, ack });
 }
 
 function changed() {
@@ -228,6 +232,8 @@ export function start() {
       // Undo or a paste from another board can bring one back.
       if (s.doc.nodes !== before.doc.nodes) fetchPixels();
     }
+    // A board without a colour of its own follows your usual one, and so does the page.
+    else if (!popup && s.boardId && s.boardId === before.boardId && (s.prefs !== before.prefs || themeOf(s) !== themeOf(before)) && matNow(s) !== matNow(before)) changed();
     document.documentElement.dataset.theme = themeOf(s);
   });
   window.addEventListener('message', (e: MessageEvent<ToBoard>) => {
@@ -267,7 +273,7 @@ export function createBoard(made: BoardDoc, mine = true) {
     return void load('local', JSON.stringify({ ...doc, rev: get().doc.rev + 1 })).then(changed);
   }
   saveNow();
-  post({ type: 'create', doc: JSON.stringify(doc), scene: toScene(doc), name: doc.name });
+  post({ type: 'create', doc: JSON.stringify(doc), scene: sceneOf(doc), name: doc.name });
 }
 
 /** Nothing of the last board may stay on screen when there is none. */
@@ -314,7 +320,7 @@ export function putBack() {
   set({ leaving: new Set(last.boards.map((b) => b.id)) });
   const boards = last.boards.flatMap((b) => {
     const doc = parse(b.doc);
-    return doc ? [{ ...b, scene: toScene(migrate(doc)) }] : [];
+    return doc ? [{ ...b, scene: sceneOf(migrate(doc)) }] : [];
   });
   post({ type: 'putBack', boards, open: get().boardId ? null : last.open });
 }
